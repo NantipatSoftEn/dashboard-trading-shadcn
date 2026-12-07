@@ -22,6 +22,7 @@ import {
   Command,
   GalleryVerticalEnd,
   CandlestickChart,
+  CalendarDays,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -61,6 +62,11 @@ export const sidebarData: SidebarData = {
           title: 'ประวัติการเทรด',
           url: '/trades',
           icon: CandlestickChart,
+        },
+        {
+          title: 'ปฏิทินกำไร',
+          url: '/calendar',
+          icon: CalendarDays,
         },
         {
           title: 'Dashboard',

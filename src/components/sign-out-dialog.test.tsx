@@ -5,6 +5,9 @@ import { SignOutDialog } from './sign-out-dialog'
 
 const navigate = vi.fn()
 const reset = vi.fn()
+const { signOut } = vi.hoisted(() => ({
+  signOut: vi.fn(() => Promise.resolve({ error: null })),
+}))
 
 const MOCK_HREF = 'https://app.test/dashboard?tab=1'
 
@@ -12,6 +15,10 @@ vi.mock('@/stores/auth-store', () => ({
   useAuthStore: () => ({
     auth: { reset },
   }),
+}))
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: { auth: { signOut } },
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -35,7 +42,8 @@ describe('SignOutDialog', () => {
 
     await userEvent.click(getByRole('button', { name: /^Sign out$/i }))
 
-    expect(reset).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledOnce())
+    expect(signOut).toHaveBeenCalledOnce()
     expect(navigate).toHaveBeenCalledWith({
       to: '/sign-in',
       search: { redirect: MOCK_HREF },
@@ -50,6 +58,7 @@ describe('SignOutDialog', () => {
 
     await userEvent.click(getByRole('button', { name: /^Cancel$/i }))
 
+    expect(signOut).not.toHaveBeenCalled()
     expect(reset).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()
   })

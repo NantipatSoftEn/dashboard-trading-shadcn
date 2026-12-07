@@ -6,21 +6,36 @@ import { UserAuthForm } from './user-auth-form'
 const FORM_MESSAGES = {
   emailEmpty: 'Please enter your email.',
   passwordEmpty: 'Please enter your password.',
-  passwordShort: 'Password must be at least 7 characters long.',
 } as const
 
 const navigate = vi.fn()
 const setUserMock = vi.fn()
-const setAccessTokenMock = vi.fn()
+const { signInWithPassword, signInWithOAuth } = vi.hoisted(() => ({
+  signInWithPassword: vi.fn(),
+  signInWithOAuth: vi.fn(),
+}))
 
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: () => ({
     auth: {
       setUser: setUserMock,
-      setAccessToken: setAccessTokenMock,
     },
   }),
 }))
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: { auth: { signInWithPassword, signInWithOAuth } },
+}))
+
+function mockSignInSuccess(email: string) {
+  signInWithPassword.mockResolvedValue({
+    data: {
+      user: { id: 'user-1', email },
+      session: { access_token: 'token', expires_at: 2_000_000_000 },
+    },
+    error: null,
+  })
+}
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -43,11 +58,6 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     ),
   }
 })
-
-vi.mock('@/lib/utils', async (orig) => ({
-  ...(await orig()),
-  sleep: vi.fn(() => Promise.resolve()),
-}))
 
 describe('UserAuthForm', () => {
   describe('Rendering without redirectTo', () => {
@@ -85,31 +95,50 @@ describe('UserAuthForm', () => {
     })
 
     it('authenticates and navigates to default route on success', async () => {
+      mockSignInSuccess('a@b.com')
       await userEvent.fill(emailInput, 'a@b.com')
       await userEvent.fill(passwordInput, '1234567')
 
       await userEvent.click(signInButton)
 
       await vi.waitFor(() => expect(setUserMock).toHaveBeenCalledOnce())
+      expect(signInWithPassword).toHaveBeenCalledWith({
+        email: 'a@b.com',
+        password: '1234567',
+      })
       expect(setUserMock).toHaveBeenCalledWith(
         expect.objectContaining({
           email: 'a@b.com',
-          accountNo: expect.any(String),
+          accountNo: 'user-1',
           role: expect.any(Array),
-          exp: expect.any(Number),
+          exp: 2_000_000_000_000,
         })
       )
-      expect(setAccessTokenMock).toHaveBeenCalledOnce()
-      expect(setAccessTokenMock).toHaveBeenCalledWith('mock-access-token')
 
       await vi.waitFor(() =>
-        expect(navigate).toHaveBeenCalledWith({ to: '/', replace: true })
+        expect(navigate).toHaveBeenCalledWith({ to: '/trades', replace: true })
       )
+    })
+
+    it('stays on the form when Supabase rejects the password', async () => {
+      signInWithPassword.mockResolvedValue({
+        data: { user: null, session: null },
+        error: { message: 'Invalid login credentials' },
+      })
+      await userEvent.fill(emailInput, 'a@b.com')
+      await userEvent.fill(passwordInput, 'wrong-pass')
+
+      await userEvent.click(signInButton)
+
+      await vi.waitFor(() => expect(signInWithPassword).toHaveBeenCalledOnce())
+      expect(setUserMock).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
     })
   })
 
   it('navigates to redirectTo when provided', async () => {
     vi.clearAllMocks()
+    mockSignInSuccess('a@b.com')
 
     const { getByRole, getByLabelText } = await render(
       <UserAuthForm redirectTo='/settings' />
@@ -118,10 +147,9 @@ describe('UserAuthForm', () => {
     await userEvent.fill(getByRole('textbox', { name: /Email/i }), 'a@b.com')
     await userEvent.fill(getByLabelText('Password'), '1234567')
 
-    await userEvent.click(getByRole('button', { name: /Sign in/i }))
+    await userEvent.click(getByRole('button', { name: /^Sign in$/i }))
 
     await vi.waitFor(() => expect(setUserMock).toHaveBeenCalledOnce())
-    expect(setAccessTokenMock).toHaveBeenCalledOnce()
 
     await vi.waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
@@ -129,5 +157,22 @@ describe('UserAuthForm', () => {
         replace: true,
       })
     )
+  })
+
+  it('starts Google sign-in and returns to the trades page', async () => {
+    vi.clearAllMocks()
+    signInWithOAuth.mockResolvedValue({ data: {}, error: null })
+
+    const { getByRole } = await render(<UserAuthForm />)
+    await userEvent.click(
+      getByRole('button', { name: /^Sign in with Google$/i })
+    )
+
+    await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalledOnce())
+    expect(signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/trades` },
+    })
+    expect(signInWithPassword).not.toHaveBeenCalled()
   })
 })

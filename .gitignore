@@ -14,6 +14,11 @@ dist-ssr
 
 .env
 
+# mt5-sync (Python) local files
+mt5-sync/.venv/
+mt5-sync/sync.log
+__pycache__/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

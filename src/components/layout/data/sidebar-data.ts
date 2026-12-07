@@ -21,6 +21,7 @@ import {
   AudioWaveform,
   Command,
   GalleryVerticalEnd,
+  CandlestickChart,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -31,6 +32,11 @@ export const sidebarData: SidebarData = {
     avatar: '/avatars/shadcn.jpg',
   },
   teams: [
+    {
+      name: 'MT5 Trading',
+      logo: CandlestickChart,
+      plan: 'Trade journal',
+    },
     {
       name: 'Shadcn Admin',
       logo: Command,
@@ -51,6 +57,11 @@ export const sidebarData: SidebarData = {
     {
       title: 'General',
       items: [
+        {
+          title: 'ประวัติการเทรด',
+          url: '/trades',
+          icon: CandlestickChart,
+        },
         {
           title: 'Dashboard',
           url: '/',

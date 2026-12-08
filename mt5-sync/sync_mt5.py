@@ -10,6 +10,9 @@ sync ทุกบัญชีที่เพิ่มไว้ในหน้า
     python sync_mt5.py --full          ดึงประวัติทั้งหมดใหม่
     python sync_mt5.py --account 1234  ทำเฉพาะบัญชีนี้
     python sync_mt5.py --check-time    เช็กว่าตั้งเวลาโบรกเกอร์ถูกไหม แล้วจบ (ไม่ส่งข้อมูล)
+    python sync_mt5.py --calendar-only ส่งเฉพาะปฏิทินข่าว (ไม่ล็อกอินบัญชี)
+
+ทุกรอบจะส่งปฏิทินข่าวที่ Service EconomicCalendarExport ใน MT5 เขียนไว้ขึ้นไปด้วย (ดู README)
 
 ตั้งค่าอยู่ในไฟล์ .env (ดู .env.example) ส่วนรายชื่อบัญชีอยู่ในหน้าเว็บ
 """
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import logging
 import os
 import sys
@@ -100,6 +104,13 @@ class Config:
     supabase_email: str
     supabase_password: str
     lookback_days: int
+    calendar_file: Path
+
+
+def default_calendar_file() -> Path:
+    """โฟลเดอร์ Common\\Files ของ MT5 (ที่ Service เขียนไฟล์ด้วย FILE_COMMON)"""
+    appdata = os.getenv("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(appdata) / "MetaQuotes" / "Terminal" / "Common" / "Files" / "economic_calendar.json"
 
 
 def load_config() -> Config:
@@ -131,6 +142,7 @@ def load_config() -> Config:
         supabase_email=need("SUPABASE_EMAIL"),
         supabase_password=need("SUPABASE_PASSWORD"),
         lookback_days=int(os.getenv("LOOKBACK_DAYS", "7") or 7),
+        calendar_file=Path(os.getenv("CALENDAR_FILE", "").strip() or default_calendar_file()),
     )
 
 
@@ -459,6 +471,90 @@ def mark_account(client: Any, login: int, error: str | None) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Economic calendar (file written by mql5/EconomicCalendarExport.mq5)
+# --------------------------------------------------------------------------- #
+CALENDAR_STALE_HOURS = 1
+EVENT_FIELDS = (
+    "value_id", "event_id", "event_code", "event_name", "country_id", "country_code", "currency",
+    "time_utc", "period", "importance", "event_type", "sector", "frequency", "unit", "multiplier",
+    "digits", "actual", "forecast", "previous", "revised_previous", "impact", "source_url",
+)
+
+
+def english_name(name: str, code: str | None) -> str:
+    """ชื่อข่าวเป็นภาษาตาม MT5 ถ้า MT5 ไม่ได้ตั้งเป็นภาษาอังกฤษ ใช้ event_code แทน
+    เช่น nonfarm-payrolls -> Nonfarm Payrolls"""
+    if name and name.isascii():
+        return name
+    if code:
+        return " ".join(w.upper() if len(w) <= 3 else w.capitalize() for w in code.split("-"))
+    return name
+
+
+def calendar_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    now = datetime.now(UTC).isoformat()
+    rows: list[dict[str, Any]] = []
+    for ev in payload.get("events") or []:
+        row = {k: ev.get(k) for k in EVENT_FIELDS}
+        if row["value_id"] is None or row["event_id"] is None or not row["time_utc"]:
+            continue
+        row["event_name"] = english_name(row.get("event_name") or "", row.get("event_code"))
+        for k in ("event_code", "country_code", "currency", "unit", "source_url"):
+            row[k] = row[k] or None
+        for k in ("importance", "event_type", "multiplier", "impact"):  # not null in the table
+            row[k] = int(row[k] or 0)
+        row["updated_at"] = now
+        rows.append(row)
+    return rows
+
+
+def sync_calendar(client: Any, cfg: Config) -> None:
+    """อ่านไฟล์ปฏิทินข่าวแล้ว upsert ลง trading.economic_events (ไม่ทำให้ sync บัญชีล้ม)"""
+    path = cfg.calendar_file
+    if not path.exists():
+        log.warning(
+            "ไม่พบไฟล์ปฏิทินข่าว %s ยังไม่ได้เปิด Service EconomicCalendarExport ใน MT5 (ดู README)", path
+        )
+        return
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        log.error("อ่านไฟล์ปฏิทินข่าวไม่ได้: %s", exc)
+        return
+
+    exported_at = payload.get("exported_at")
+    if exported_at:
+        age = datetime.now(UTC) - datetime.fromisoformat(exported_at.replace("Z", "+00:00"))
+        if age > timedelta(hours=CALENDAR_STALE_HOURS):
+            log.warning(
+                "ไฟล์ปฏิทินข่าวเขียนไว้ตั้งแต่ %s (%.1f ชม.ก่อน) Service ใน MT5 ยังทำงานอยู่ไหม?",
+                exported_at, age.total_seconds() / 3600,
+            )
+    lang = payload.get("terminal_language")
+    if lang and lang.lower() not in ("english", "en"):
+        log.info("MT5 ตั้งภาษาเป็น %s ชื่อข่าวอาจไม่ใช่ภาษาอังกฤษ ตั้งเป็น English ได้ที่ View > Languages", lang)
+
+    rows = calendar_rows(payload)
+    try:
+        for part in chunked(rows, CHUNK_SIZE):
+            client.table("economic_events").upsert(part, on_conflict="value_id").execute()
+        client.table("calendar_status").upsert(
+            {
+                "id": 1,
+                "exported_at": exported_at,
+                "synced_at": datetime.now(UTC).isoformat(),
+                "range_from": payload.get("range_from"),
+                "range_to": payload.get("range_to"),
+                "event_count": len(rows),
+            }
+        ).execute()
+    except Exception as exc:
+        log.error("ส่งปฏิทินข่าวขึ้น Supabase ไม่สำเร็จ: %s", explain_supabase_error(exc))
+        return
+    log.info("ส่งปฏิทินข่าวขึ้น Supabase แล้ว %d รายการ", len(rows))
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def setup_logging() -> None:
@@ -521,6 +617,10 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit("ยังไม่ได้ติดตั้งไลบรารีใหม่ ให้รัน: .venv\\Scripts\\pip install -r requirements.txt")
 
     client = connect_supabase(cfg)
+    if not args.check_time:
+        sync_calendar(client, cfg)
+    if args.calendar_only:
+        return 0
     try:
         private_key, created = load_or_create_key()
         publish_public_key(client, private_key, created)
@@ -584,6 +684,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Sync MT5 history to Supabase")
     parser.add_argument("--full", action="store_true", help="ดึงประวัติทั้งหมดใหม่")
     parser.add_argument("--check-time", action="store_true", help="เช็กเวลาเซิร์ฟเวอร์อย่างเดียว")
+    parser.add_argument("--calendar-only", action="store_true", help="ส่งเฉพาะปฏิทินข่าว")
     parser.add_argument("--account", type=int, help="sync เฉพาะเลขบัญชีนี้")
     args = parser.parse_args()
     setup_logging()

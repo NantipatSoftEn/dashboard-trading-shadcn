@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { AlertCircle, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,7 @@ import {
   accountSubLabel,
   syncState,
 } from '@/features/accounts/lib/account'
+import { AnalyticsView } from '@/features/analytics/components/analytics-view'
 import { CalendarView } from '@/features/calendar/components/calendar-view'
 import { TradesTable } from './components/trades-table'
 import { describeTradingError } from './data/queries'
@@ -27,6 +29,7 @@ const route = getRouteApi('/_authenticated/trades/')
 export function Trades() {
   const { viewer, accounts, positions, account } = useSelectedAccount()
   const openDialog = useAccountDialogs((s) => s.open)
+  const queryClient = useQueryClient()
   const error = viewer.error ?? accounts.error ?? positions.error
   const loading =
     viewer.isPending ||
@@ -61,6 +64,9 @@ export function Trades() {
             onClick={() => {
               accounts.refetch()
               positions.refetch()
+              queryClient.invalidateQueries({
+                queryKey: ['trading', 'cash-flows'],
+              })
             }}
           >
             <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
@@ -109,7 +115,7 @@ function AccountTrades({
 }) {
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const view = search.view === 'calendar' ? 'calendar' : 'list'
+  const view = search.view ?? 'list'
 
   const tabs = (
     <Tabs
@@ -118,19 +124,32 @@ function AccountTrades({
         navigate({
           search: (prev) => ({
             ...prev,
-            view: v === 'calendar' ? 'calendar' : undefined,
+            view: v === 'list' ? undefined : (v as typeof search.view),
           }),
         })
       }
     >
-      <TabsList>
+      <TabsList className='max-w-full justify-start overflow-x-auto'>
         <TabsTrigger value='list'>รายการเทรด</TabsTrigger>
         <TabsTrigger value='calendar'>ปฏิทิน</TabsTrigger>
+        <TabsTrigger value='advanced'>Advanced Statistics</TabsTrigger>
+        <TabsTrigger value='sessions'>Sessions</TabsTrigger>
       </TabsList>
     </Tabs>
   )
 
   // key: start fresh (filters, open day) when switching accounts
+  if (view === 'advanced' || view === 'sessions') {
+    return (
+      <AnalyticsView
+        key={account.login}
+        kind={view}
+        positions={positions}
+        account={account}
+        tabs={tabs}
+      />
+    )
+  }
   return view === 'calendar' ? (
     <CalendarView
       key={account.login}

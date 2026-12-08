@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { tradingDb } from '@/lib/supabase'
+import { type CashFlow } from '@/features/analytics/lib/advanced'
 import { type Position, type TradingAccount } from './types'
 
 const PAGE_SIZE = 1000
@@ -99,4 +100,38 @@ export function useTradingData() {
     enabled: viewer.data === true,
   })
   return { viewer, accounts, positions }
+}
+
+/** Deposits, withdrawals and other non-trade balance deals of one account. */
+async function fetchCashFlows(login: number): Promise<CashFlow[]> {
+  const rows: CashFlow[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await tradingDb
+      .from('deals')
+      .select('time_utc, profit, commission, swap, fee')
+      .eq('account_login', login)
+      .not('type', 'in', '(0,1)')
+      .order('time_utc')
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) throw error
+    rows.push(
+      ...data.map((r) => ({
+        time: r.time_utc as string,
+        amount:
+          Number(r.profit ?? 0) +
+          Number(r.commission ?? 0) +
+          Number(r.swap ?? 0) +
+          Number(r.fee ?? 0),
+      }))
+    )
+    if (data.length < PAGE_SIZE) break
+  }
+  return rows
+}
+
+export function useCashFlows(login: number) {
+  return useQuery({
+    queryKey: ['trading', 'cash-flows', login],
+    queryFn: () => fetchCashFlows(login),
+  })
 }

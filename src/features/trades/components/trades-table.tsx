@@ -119,20 +119,21 @@ export function TradesTable({ data, accounts }: TradesTableProps) {
   const filteredPositions = table
     .getFilteredRowModel()
     .rows.map((row) => row.original)
-  const currencies = new Set(
-    accounts
-      .filter(
-        (a) =>
-          !multiAccount ||
-          filteredPositions.some((p) => p.account_login === a.login)
-      )
-      .map((a) => a.currency)
+  const accountsInView = accounts.filter(
+    (a) =>
+      !multiAccount ||
+      filteredPositions.some((p) => p.account_login === a.login)
   )
+  const currencies = new Set(accountsInView.map((a) => a.currency))
   const currency = currencies.size === 1 ? [...currencies][0] : null
 
   return (
     <div className='flex flex-1 flex-col gap-4'>
-      <TradesSummary positions={filteredPositions} currency={currency} />
+      <TradesSummary
+        positions={filteredPositions}
+        accounts={accountsInView}
+        currency={currency}
+      />
       <DataTableToolbar
         table={table}
         searchPlaceholder='ค้นหาคู่เงิน, เลขออเดอร์, คอมเมนต์...'

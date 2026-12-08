@@ -74,3 +74,19 @@ export function profitClass(value: number | null) {
     ? 'text-emerald-600 dark:text-emerald-400'
     : 'text-red-600 dark:text-red-400'
 }
+
+const currencySymbols: Record<string, string> = { THB: '฿', USD: '$', EUR: '€' }
+const amount = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** ฿200,022.48 / -฿66.84 (code suffix when the symbol is unknown) */
+export function formatCurrency(value: number | null, currency?: string | null) {
+  if (value === null) return '—'
+  const abs = amount.format(Math.abs(value))
+  const sign = Math.round(value * 100) < 0 ? '-' : ''
+  const symbol = currency ? currencySymbols[currency] : undefined
+  if (symbol) return `${sign}${symbol}${abs}`
+  return currency ? `${sign}${abs} ${currency}` : `${sign}${abs}`
+}

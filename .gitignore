@@ -17,6 +17,7 @@ dist-ssr
 # mt5-sync (Python) local files
 mt5-sync/.venv/
 mt5-sync/sync.log
+mt5-sync/sync_key.pem
 __pycache__/
 
 # Editor directories and files

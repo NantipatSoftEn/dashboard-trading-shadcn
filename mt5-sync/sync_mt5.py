@@ -1,17 +1,23 @@
 """
 ดึงประวัติการเทรดจาก MetaTrader 5 บนเครื่องนี้ แล้วส่งขึ้น Supabase (schema: trading)
 
-วิธีใช้:
-    python sync_mt5.py               ดึงดีลใหม่ (ย้อนหลังตาม LOOKBACK_DAYS จากดีลล่าสุดที่มี)
-    python sync_mt5.py --full        ดึงประวัติทั้งหมดของบัญชีใหม่
-    python sync_mt5.py --check-time  เช็กว่าตั้ง BROKER_TZ ถูกไหม แล้วจบ (ไม่ส่งข้อมูล)
+sync ทุกบัญชีที่เพิ่มไว้ในหน้าเว็บ (ตาราง trading.accounts ที่ยังไม่ได้กด "หยุด sync")
+โดยวนล็อกอินทีละบัญชีบนโปรแกรม MT5 ตัวเดียวด้วยรหัส investor
+รหัสในเว็บถูกเข้ารหัสด้วยกุญแจ sync_key.pem ที่อยู่บนคอมนี้เท่านั้น
 
-ตั้งค่าทั้งหมดอยู่ในไฟล์ .env (ดู .env.example)
+วิธีใช้:
+    python sync_mt5.py                 ดึงดีลใหม่ของทุกบัญชี (ย้อนหลังตาม LOOKBACK_DAYS จากดีลล่าสุดที่มี)
+    python sync_mt5.py --full          ดึงประวัติทั้งหมดใหม่
+    python sync_mt5.py --account 1234  ทำเฉพาะบัญชีนี้
+    python sync_mt5.py --check-time    เช็กว่าตั้งเวลาโบรกเกอร์ถูกไหม แล้วจบ (ไม่ส่งข้อมูล)
+
+ตั้งค่าอยู่ในไฟล์ .env (ดู .env.example) ส่วนรายชื่อบัญชีอยู่ในหน้าเว็บ
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import logging
 import os
 import sys
@@ -22,6 +28,7 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
+KEY_FILE = HERE / "sync_key.pem"
 UTC = timezone.utc
 NEW_YORK = ZoneInfo("America/New_York")
 CHUNK_SIZE = 500
@@ -177,7 +184,8 @@ def deal_to_row(
     }
 
 
-def account_to_row(account: Any, clock_rule: str) -> dict[str, Any]:
+def account_to_row(account: Any) -> dict[str, Any]:
+    """ข้อมูลบัญชีจาก MT5 (ไม่แตะชื่อเล่น รหัส หรือเวลาโบรกเกอร์ที่ตั้งในเว็บ)"""
     return {
         "login": int(account.login),
         "server": account.server,
@@ -188,7 +196,6 @@ def account_to_row(account: Any, clock_rule: str) -> dict[str, Any]:
         "trade_mode": int(account.trade_mode),
         "balance": _num(account.balance),
         "equity": _num(account.equity),
-        "broker_tz": clock_rule,
         "updated_at": datetime.now(UTC).isoformat(),
     }
 
@@ -201,27 +208,29 @@ def chunked(items: list[dict[str, Any]], size: int) -> Iterable[list[dict[str, A
 # --------------------------------------------------------------------------- #
 # MT5 helpers
 # --------------------------------------------------------------------------- #
-def connect_mt5(mt5: Any, cfg: Config) -> Any:
+def start_mt5(mt5: Any, cfg: Config) -> None:
+    """เปิด/เชื่อมต่อโปรแกรม MT5 (ยังไม่ล็อกอิน ล็อกอินทีละบัญชีใน login_mt5)"""
     kwargs: dict[str, Any] = {"timeout": 60_000}
     if cfg.mt5_path:
         kwargs["path"] = cfg.mt5_path
-    if cfg.mt5_login:
-        kwargs["login"] = cfg.mt5_login
-        if cfg.mt5_password:
-            kwargs["password"] = cfg.mt5_password
-        if cfg.mt5_server:
-            kwargs["server"] = cfg.mt5_server
-
     if not mt5.initialize(**kwargs):
         code, message = mt5.last_error()
         raise SystemExit(
-            f"เปิด/ล็อกอิน MT5 ไม่สำเร็จ ({code}: {message})\n"
-            "เช็ก MT5_LOGIN / MT5_PASSWORD / MT5_SERVER ใน .env และว่าลงโปรแกรม MT5 บนเครื่องนี้แล้ว"
+            f"เปิด MT5 ไม่สำเร็จ ({code}: {message})\n"
+            "เช็กว่าลงโปรแกรม MT5 บนเครื่องนี้แล้ว (ถ้าลงไว้หลายตัวให้ใส่ MT5_PATH ใน .env)"
         )
 
+
+def login_mt5(mt5: Any, login: int, password: str, server: str) -> Any:
+    """ล็อกอินบัญชีด้วยรหัส investor คืน account_info หรือ raise AccountError"""
+    if not mt5.login(login, password=password, server=server, timeout=60_000):
+        code, message = mt5.last_error()
+        raise AccountError(f"ล็อกอิน MT5 ไม่ผ่าน ({code}: {message}) เช็กรหัส investor และชื่อเซิร์ฟเวอร์")
     account = mt5.account_info()
     if account is None:
-        raise SystemExit(f"อ่านข้อมูลบัญชีไม่ได้: {mt5.last_error()}")
+        raise AccountError(f"อ่านข้อมูลบัญชีไม่ได้: {mt5.last_error()}")
+    if int(account.login) != login:
+        raise AccountError(f"MT5 ล็อกอินเป็นบัญชี #{account.login} แทนที่จะเป็น #{login}")
     return account
 
 
@@ -327,6 +336,129 @@ def latest_synced_server_time(client: Any, login: int) -> datetime | None:
 
 
 # --------------------------------------------------------------------------- #
+# Password encryption (must match src/features/accounts/lib/encrypt.ts)
+# --------------------------------------------------------------------------- #
+class AccountError(Exception):
+    """ปัญหาของบัญชีเดียว บันทึกลง sync_error แล้วไปบัญชีถัดไป"""
+
+
+def _oaep() -> Any:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    return padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+
+
+def public_key_b64(private_key: Any) -> str:
+    from cryptography.hazmat.primitives import serialization
+
+    der = private_key.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return base64.b64encode(der).decode("ascii")
+
+
+def load_or_create_key() -> tuple[Any, bool]:
+    """กุญแจลับอยู่ในไฟล์ sync_key.pem บนคอมนี้เท่านั้น (ห้ามส่งให้ใครหรือ commit)"""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    if KEY_FILE.exists():
+        return serialization.load_pem_private_key(KEY_FILE.read_bytes(), password=None), False
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    KEY_FILE.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    return key, True
+
+
+def encrypt_password(private_key: Any, password: str) -> str:
+    cipher = private_key.public_key().encrypt(password.encode("utf-8"), _oaep())
+    return base64.b64encode(cipher).decode("ascii")
+
+
+def decrypt_password(private_key: Any, password_enc: str) -> str:
+    try:
+        return private_key.decrypt(base64.b64decode(password_enc), _oaep()).decode("utf-8")
+    except Exception as exc:
+        raise AccountError(
+            "ถอดรหัสผ่านไม่ได้ (กุญแจบนคอมเปลี่ยนไป) ให้ใส่รหัส investor ใหม่ในหน้าเว็บ"
+        ) from exc
+
+
+def publish_public_key(client: Any, private_key: Any, created: bool) -> None:
+    public = public_key_b64(private_key)
+    res = client.table("sync_keys").select("public_key").eq("id", 1).execute()
+    current = res.data[0]["public_key"] if res.data else None
+    if current == public:
+        return
+    client.table("sync_keys").upsert({"id": 1, "public_key": public}).execute()
+    if created:
+        log.info("สร้างกุญแจเข้ารหัสใหม่ที่ %s แล้ว และส่ง public key ขึ้นเว็บ", KEY_FILE.name)
+    if current is not None:
+        log.warning(
+            "กุญแจบนคอมไม่ตรงกับที่เว็บใช้อยู่ ส่งกุญแจใหม่ขึ้นไปแล้ว "
+            "บัญชีที่ใส่รหัสไว้ก่อนหน้านี้ต้องใส่รหัส investor ใหม่ในหน้าเว็บ"
+        )
+
+
+def migrate_env_account(client: Any, cfg: Config, private_key: Any) -> None:
+    """ย้ายบัญชีที่เคยตั้งใน .env (MT5_LOGIN/MT5_PASSWORD) ขึ้นเว็บครั้งเดียว"""
+    if not (cfg.mt5_login and cfg.mt5_password):
+        return
+    res = client.table("accounts").select("login, server, password_enc").eq("login", cfg.mt5_login).execute()
+    row = res.data[0] if res.data else None
+    if row and row.get("password_enc"):
+        log.info(
+            "บัญชี #%s อยู่ในเว็บแล้ว ลบ MT5_LOGIN / MT5_PASSWORD / MT5_SERVER ออกจาก .env ได้เลย",
+            cfg.mt5_login,
+        )
+        return
+    server = cfg.mt5_server or (row or {}).get("server")
+    if not server:
+        log.warning("ย้ายบัญชี #%s จาก .env ไม่ได้ เพราะไม่รู้ชื่อเซิร์ฟเวอร์ ใส่ MT5_SERVER ใน .env", cfg.mt5_login)
+        return
+    client.table("accounts").upsert(
+        {
+            "login": cfg.mt5_login,
+            "server": server,
+            "broker_tz": cfg.broker_tz,
+            "password_enc": encrypt_password(private_key, cfg.mt5_password),
+            "sync_error": None,
+        }
+    ).execute()
+    log.info(
+        "ย้ายบัญชี #%s จาก .env ขึ้นเว็บแล้ว (รหัสถูกเข้ารหัส) "
+        "ลบ MT5_LOGIN / MT5_PASSWORD / MT5_SERVER ออกจาก .env ได้เลย จัดการบัญชีต่อในหน้าเว็บ",
+        cfg.mt5_login,
+    )
+
+
+def accounts_to_sync(client: Any, only: int | None) -> list[dict[str, Any]]:
+    query = (
+        client.table("accounts")
+        .select("login, server, nickname, broker_tz, password_enc")
+        .eq("sync_enabled", True)
+        .order("login")
+    )
+    if only:
+        query = query.eq("login", only)
+    return list(query.execute().data or [])
+
+
+def mark_account(client: Any, login: int, error: str | None) -> None:
+    now = datetime.now(UTC).isoformat()
+    row: dict[str, Any] = {"sync_error": error, "last_attempt_at": now}
+    if error is None:
+        row["last_synced_at"] = now
+    client.table("accounts").update(row).eq("login", login).execute()
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def setup_logging() -> None:
@@ -344,69 +476,115 @@ def setup_logging() -> None:
     log.addHandler(logfile)
 
 
+def sync_account(
+    mt5: Any, client: Any, cfg: Config, args: argparse.Namespace, account: Any, clock: BrokerClock
+) -> int:
+    """ดึงดีลของบัญชีที่ล็อกอินอยู่ แล้วส่งขึ้น Supabase คืนจำนวนดีล"""
+    login = int(account.login)
+    client.table("accounts").upsert(account_to_row(account)).execute()
+
+    last = None if args.full else latest_synced_server_time(client, login)
+    if last is None:
+        from_server = datetime(2000, 1, 1)
+        log.info("ดึงประวัติทั้งหมดของบัญชี")
+    else:
+        from_server = last - timedelta(days=cfg.lookback_days)
+        log.info("ดึงดีลตั้งแต่ %s (เวลาเซิร์ฟเวอร์)", from_server)
+
+    from_epoch = epoch_from_server_dt(from_server)
+    to_epoch = int(datetime.now(UTC).timestamp()) + 3 * 86400  # เผื่อเวลาเซิร์ฟเวอร์นำหน้า UTC
+
+    deals = mt5.history_deals_get(from_epoch, to_epoch)
+    if deals is None:
+        raise AccountError(f"ดึงดีลจาก MT5 ไม่ได้: {mt5.last_error()}")
+
+    order_sltp = fetch_order_sltp(mt5, from_epoch - 30 * 86400, to_epoch)
+    fill_missing_orders(mt5, deals, order_sltp)
+    digits = symbol_digits(mt5, deals)
+    rows = [deal_to_row(d, login, clock, order_sltp, digits) for d in deals]
+
+    for part in chunked(rows, CHUNK_SIZE):
+        client.table("deals").upsert(part, on_conflict="account_login,ticket").execute()
+    return len(rows)
+
+
 def run(args: argparse.Namespace) -> int:
     cfg = load_config()
-    clock = BrokerClock(cfg.broker_tz)
 
     try:
         import MetaTrader5 as mt5
     except ImportError:
         raise SystemExit("ยังไม่ได้ติดตั้ง MetaTrader5 ให้รัน: pip install -r requirements.txt (ใช้ได้เฉพาะ Windows)")
-
-    account = connect_mt5(mt5, cfg)
     try:
-        log.info("MT5: %s #%s (%s) สกุลเงิน %s", account.company, account.login, account.server, account.currency)
-        check_clock(mt5, clock)
-        if args.check_time:
-            now_utc = datetime.now(UTC).replace(microsecond=0)
-            log.info("ตอนนี้ UTC %s = เวลาเซิร์ฟเวอร์ตาม BROKER_TZ %s", now_utc, clock.to_server(now_utc))
-            return 0
+        import cryptography  # noqa: F401
+    except ImportError:
+        raise SystemExit("ยังไม่ได้ติดตั้งไลบรารีใหม่ ให้รัน: .venv\\Scripts\\pip install -r requirements.txt")
 
-        client = connect_supabase(cfg)
-        try:
-            client.table("accounts").upsert(account_to_row(account, clock.rule)).execute()
+    client = connect_supabase(cfg)
+    try:
+        private_key, created = load_or_create_key()
+        publish_public_key(client, private_key, created)
+        migrate_env_account(client, cfg, private_key)
+        accounts = accounts_to_sync(client, args.account)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(f"อ่านรายชื่อบัญชีไม่สำเร็จ: {explain_supabase_error(exc)}")
 
-            last = None if args.full else latest_synced_server_time(client, account.login)
-            if last is None:
-                from_server = datetime(2000, 1, 1)
-                log.info("ดึงประวัติทั้งหมดของบัญชี")
-            else:
-                from_server = last - timedelta(days=cfg.lookback_days)
-                log.info("ดึงดีลตั้งแต่ %s (เวลาเซิร์ฟเวอร์)", from_server)
-
-            from_epoch = epoch_from_server_dt(from_server)
-            to_epoch = int(datetime.now(UTC).timestamp()) + 3 * 86400  # เผื่อเวลาเซิร์ฟเวอร์นำหน้า UTC
-
-            deals = mt5.history_deals_get(from_epoch, to_epoch)
-            if deals is None:
-                raise SystemExit(f"ดึงดีลจาก MT5 ไม่ได้: {mt5.last_error()}")
-
-            order_sltp = fetch_order_sltp(mt5, from_epoch - 30 * 86400, to_epoch)
-            fill_missing_orders(mt5, deals, order_sltp)
-            digits = symbol_digits(mt5, deals)
-            rows = [deal_to_row(d, account.login, clock, order_sltp, digits) for d in deals]
-
-            for part in chunked(rows, CHUNK_SIZE):
-                client.table("deals").upsert(part, on_conflict="account_login,ticket").execute()
-
-            client.table("accounts").update({"last_synced_at": datetime.now(UTC).isoformat()}).eq(
-                "login", account.login
-            ).execute()
-        except SystemExit:
-            raise
-        except Exception as exc:
-            raise SystemExit(f"sync ไม่สำเร็จ: {explain_supabase_error(exc)}")
-
-        log.info("ส่งขึ้น Supabase แล้ว %d ดีล", len(rows))
+    if not accounts:
+        log.info("ยังไม่มีบัญชีที่ต้อง sync เพิ่มบัญชีได้ที่หน้าเว็บ (เมนูบัญชีมุมซ้ายบน)")
         return 0
+
+    start_mt5(mt5, cfg)
+    failed = 0
+    try:
+        for row in accounts:
+            login = int(row["login"])
+            label = row.get("nickname") or f"#{login}"
+            log.info("---- บัญชี %s (#%s, %s) ----", label, login, row["server"])
+            try:
+                if not row.get("password_enc"):
+                    raise AccountError("ยังไม่มีรหัส investor ใส่ได้ในหน้าเว็บ (แก้ไขบัญชี)")
+                password = decrypt_password(private_key, row["password_enc"])
+                account = login_mt5(mt5, login, password, row["server"])
+                log.info("MT5: %s #%s (%s) สกุลเงิน %s", account.company, account.login, account.server, account.currency)
+                rule = (row.get("broker_tz") or cfg.broker_tz).strip() or "ny"
+                try:
+                    clock = BrokerClock(rule)
+                except SystemExit as exc:
+                    raise AccountError(f"เวลาโบรกเกอร์ไม่ถูกต้อง: {exc.code}") from exc
+                check_clock(mt5, clock)
+                if args.check_time:
+                    now_utc = datetime.now(UTC).replace(microsecond=0)
+                    log.info("ตอนนี้ UTC %s = เวลาเซิร์ฟเวอร์ตาม BROKER_TZ %s", now_utc, clock.to_server(now_utc))
+                    continue
+                count = sync_account(mt5, client, cfg, args, account, clock)
+                mark_account(client, login, None)
+                log.info("ส่งขึ้น Supabase แล้ว %d ดีล", count)
+            except SystemExit:
+                raise
+            except Exception as exc:
+                failed += 1
+                message = str(exc) if isinstance(exc, AccountError) else explain_supabase_error(exc)
+                log.error("บัญชี #%s sync ไม่สำเร็จ: %s", login, message)
+                try:
+                    mark_account(client, login, message[:500])
+                except Exception as mark_exc:
+                    log.error("บันทึกสถานะบัญชีไม่ได้: %s", explain_supabase_error(mark_exc))
     finally:
         mt5.shutdown()
+
+    if failed:
+        log.error("sync ไม่สำเร็จ %d จาก %d บัญชี (ดูสถานะในหน้าเว็บ)", failed, len(accounts))
+        return 1
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync MT5 history to Supabase")
     parser.add_argument("--full", action="store_true", help="ดึงประวัติทั้งหมดใหม่")
     parser.add_argument("--check-time", action="store_true", help="เช็กเวลาเซิร์ฟเวอร์อย่างเดียว")
+    parser.add_argument("--account", type=int, help="sync เฉพาะเลขบัญชีนี้")
     args = parser.parse_args()
     setup_logging()
     try:

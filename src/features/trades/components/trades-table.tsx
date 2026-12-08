@@ -34,17 +34,20 @@ import { TradesSummary } from './trades-summary'
 const route = getRouteApi('/_authenticated/trades/')
 
 type TradesTableProps = {
+  /** Trades of one account */
   data: Position[]
-  accounts: TradingAccount[]
+  account: TradingAccount
+  /** The list / calendar tab switcher, shown under the statistics */
+  tabs: React.ReactNode
+  /** Shown in the table when the account has no trades at all */
+  empty: React.ReactNode
 }
 
-export function TradesTable({ data, accounts }: TradesTableProps) {
+export function TradesTable({ data, account, tabs, empty }: TradesTableProps) {
   const [sorting, setSorting] = useState<SortingState>([])
-  const multiAccount = accounts.length > 1
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({
     open_time: false,
     status: false,
-    account: multiAccount,
   })
 
   const {
@@ -64,7 +67,6 @@ export function TradesTable({ data, accounts }: TradesTableProps) {
       { columnId: 'symbol', searchKey: 'symbol', type: 'array' },
       { columnId: 'side', searchKey: 'side', type: 'array' },
       { columnId: 'status', searchKey: 'status', type: 'array' },
-      { columnId: 'account', searchKey: 'account', type: 'array' },
     ],
   })
 
@@ -111,29 +113,14 @@ export function TradesTable({ data, accounts }: TradesTableProps) {
         .map((s) => ({ label: s, value: s })),
     [data]
   )
-  const accountOptions = accounts.map((a) => ({
-    label: `${a.login}${a.company ? ` · ${a.company}` : ''}`,
-    value: String(a.login),
-  }))
-
   const filteredPositions = table
     .getFilteredRowModel()
     .rows.map((row) => row.original)
-  const accountsInView = accounts.filter(
-    (a) =>
-      !multiAccount ||
-      filteredPositions.some((p) => p.account_login === a.login)
-  )
-  const currencies = new Set(accountsInView.map((a) => a.currency))
-  const currency = currencies.size === 1 ? [...currencies][0] : null
 
   return (
     <div className='flex flex-1 flex-col gap-4'>
-      <TradesSummary
-        positions={filteredPositions}
-        accounts={accountsInView}
-        currency={currency}
-      />
+      <TradesSummary positions={filteredPositions} account={account} />
+      {tabs}
       <DataTableToolbar
         table={table}
         searchPlaceholder='ค้นหาคู่เงิน, เลขออเดอร์, คอมเมนต์...'
@@ -141,9 +128,6 @@ export function TradesTable({ data, accounts }: TradesTableProps) {
           { columnId: 'symbol', title: 'คู่เงิน', options: symbolOptions },
           { columnId: 'side', title: 'ฝั่ง', options: sideOptions },
           { columnId: 'status', title: 'สถานะ', options: statusOptions },
-          ...(multiAccount
-            ? [{ columnId: 'account', title: 'บัญชี', options: accountOptions }]
-            : []),
         ]}
       />
       <div className='overflow-x-auto rounded-md border'>
@@ -197,7 +181,7 @@ export function TradesTable({ data, accounts }: TradesTableProps) {
                   colSpan={columns.length}
                   className='h-24 text-center'
                 >
-                  ไม่มีเทรดที่ตรงกับตัวกรอง
+                  {data.length ? 'ไม่มีเทรดที่ตรงกับตัวกรอง' : empty}
                 </TableCell>
               </TableRow>
             )}

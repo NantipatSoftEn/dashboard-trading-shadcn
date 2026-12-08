@@ -155,7 +155,11 @@ export const tradesColumns: ColumnDef<Position>[] = [
   {
     accessorKey: 'planned_rr',
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title='RR ที่ตั้ง' className={num} />
+      <DataTableColumnHeader
+        column={column}
+        title='RR ที่ตั้ง'
+        className={num}
+      />
     ),
     cell: ({ row }) => formatPlannedRR(row.original.planned_rr),
     sortUndefined: 'last',

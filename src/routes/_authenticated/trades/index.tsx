@@ -3,8 +3,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Trades } from '@/features/trades'
 
 const tradesSearchSchema = z.object({
-  /** Tab: trade list (default) or the daily P&L calendar */
-  view: z.enum(['calendar']).optional().catch(undefined),
+  /** Tab: trade list (default), daily P&L calendar, advanced statistics or sessions */
+  view: z
+    .enum(['calendar', 'advanced', 'sessions'])
+    .optional()
+    .catch(undefined),
+  /** Range of the advanced statistics and sessions tabs; missing = all time */
+  range: z.enum(['30d', 'month', 'year']).optional().catch(undefined),
   /** Calendar month 'YYYY-MM'; when missing it opens on this month or the latest month with trades */
   month: z
     .string()

@@ -28,6 +28,7 @@ import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedMarketHoursIndexRouteImport } from './routes/_authenticated/market-hours/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
+import { Route as AuthenticatedEconomicCalendarIndexRouteImport } from './routes/_authenticated/economic-calendar/index'
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
 import { Route as AuthenticatedCalendarIndexRouteImport } from './routes/_authenticated/calendar/index'
 import { Route as AuthenticatedAppsIndexRouteImport } from './routes/_authenticated/apps/index'
@@ -136,6 +137,12 @@ const AuthenticatedHelpCenterIndexRoute =
     path: '/help-center/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedEconomicCalendarIndexRoute =
+  AuthenticatedEconomicCalendarIndexRouteImport.update({
+    id: '/economic-calendar/',
+    path: '/economic-calendar/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedChatsIndexRoute = AuthenticatedChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -204,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/apps/': typeof AuthenticatedAppsIndexRoute
   '/calendar/': typeof AuthenticatedCalendarIndexRoute
   '/chats/': typeof AuthenticatedChatsIndexRoute
+  '/economic-calendar/': typeof AuthenticatedEconomicCalendarIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -231,6 +239,7 @@ export interface FileRoutesByTo {
   '/apps': typeof AuthenticatedAppsIndexRoute
   '/calendar': typeof AuthenticatedCalendarIndexRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
+  '/economic-calendar': typeof AuthenticatedEconomicCalendarIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
   '/market-hours': typeof AuthenticatedMarketHoursIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
@@ -261,6 +270,7 @@ export interface FileRoutesById {
   '/_authenticated/apps/': typeof AuthenticatedAppsIndexRoute
   '/_authenticated/calendar/': typeof AuthenticatedCalendarIndexRoute
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
+  '/_authenticated/economic-calendar/': typeof AuthenticatedEconomicCalendarIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/_authenticated/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/apps/'
     | '/calendar/'
     | '/chats/'
+    | '/economic-calendar/'
     | '/help-center/'
     | '/market-hours/'
     | '/settings/'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/apps'
     | '/calendar'
     | '/chats'
+    | '/economic-calendar'
     | '/help-center'
     | '/market-hours'
     | '/settings'
@@ -347,6 +359,7 @@ export interface FileRouteTypes {
     | '/_authenticated/apps/'
     | '/_authenticated/calendar/'
     | '/_authenticated/chats/'
+    | '/_authenticated/economic-calendar/'
     | '/_authenticated/help-center/'
     | '/_authenticated/market-hours/'
     | '/_authenticated/settings/'
@@ -504,6 +517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHelpCenterIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/economic-calendar/': {
+      id: '/_authenticated/economic-calendar/'
+      path: '/economic-calendar'
+      fullPath: '/economic-calendar/'
+      preLoaderRoute: typeof AuthenticatedEconomicCalendarIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/chats/': {
       id: '/_authenticated/chats/'
       path: '/chats'
@@ -593,6 +613,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAppsIndexRoute: typeof AuthenticatedAppsIndexRoute
   AuthenticatedCalendarIndexRoute: typeof AuthenticatedCalendarIndexRoute
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
+  AuthenticatedEconomicCalendarIndexRoute: typeof AuthenticatedEconomicCalendarIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
   AuthenticatedMarketHoursIndexRoute: typeof AuthenticatedMarketHoursIndexRoute
   AuthenticatedTasksIndexRoute: typeof AuthenticatedTasksIndexRoute
@@ -607,6 +628,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAppsIndexRoute: AuthenticatedAppsIndexRoute,
   AuthenticatedCalendarIndexRoute: AuthenticatedCalendarIndexRoute,
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,
+  AuthenticatedEconomicCalendarIndexRoute:
+    AuthenticatedEconomicCalendarIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
   AuthenticatedMarketHoursIndexRoute: AuthenticatedMarketHoursIndexRoute,
   AuthenticatedTasksIndexRoute: AuthenticatedTasksIndexRoute,

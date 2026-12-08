@@ -38,4 +38,15 @@ export type TradingAccount = {
   balance: number | null
   equity: number | null
   last_synced_at: string | null
+  /** Name the user gave the account on the website */
+  nickname: string | null
+  /** Broker server time rule for mt5-sync: 'ny' or a fixed UTC offset in hours */
+  broker_tz: string | null
+  /** An encrypted investor password is stored for mt5-sync */
+  has_password: boolean
+  /** false = "หยุด sync": kept for history, mt5-sync skips it */
+  sync_enabled: boolean
+  /** Why the last sync failed; null when it worked */
+  sync_error: string | null
+  last_attempt_at: string | null
 }

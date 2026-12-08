@@ -1,9 +1,7 @@
 import z from 'zod'
-import { createFileRoute } from '@tanstack/react-router'
-import { ProfitCalendar } from '@/features/calendar'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 const calendarSearchSchema = z.object({
-  /** 'YYYY-MM'; when missing the page opens on this month or the latest month with trades */
   month: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
@@ -11,7 +9,14 @@ const calendarSearchSchema = z.object({
     .catch(undefined),
 })
 
+/** The calendar now lives in a tab of the trade history page. */
 export const Route = createFileRoute('/_authenticated/calendar/')({
   validateSearch: calendarSearchSchema,
-  component: ProfitCalendar,
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: '/trades',
+      search: { view: 'calendar', month: search.month },
+      replace: true,
+    })
+  },
 })

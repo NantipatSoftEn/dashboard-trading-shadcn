@@ -61,11 +61,16 @@ async function fetchAccounts(): Promise<TradingAccount[]> {
   const { data, error } = await tradingDb
     .from('accounts')
     .select(
-      'login, server, name, company, currency, leverage, trade_mode, balance, equity, last_synced_at'
+      'login, server, name, company, currency, leverage, trade_mode, balance, equity, last_synced_at, nickname, broker_tz, password_enc, sync_enabled, sync_error, last_attempt_at'
     )
     .order('login')
   if (error) throw error
-  return data as TradingAccount[]
+  return data.map(({ password_enc, ...row }) => ({
+    ...(row as Omit<TradingAccount, 'has_password'>),
+    has_password: !!password_enc,
+    balance: toNum(row.balance),
+    equity: toNum(row.equity),
+  }))
 }
 
 /** True when the signed-in user is listed in trading.viewers. */

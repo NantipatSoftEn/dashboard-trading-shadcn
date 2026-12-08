@@ -173,11 +173,4 @@ export const tradesColumns: ColumnDef<Position>[] = [
     filterFn: (row, id, value: string[]) => inList(row.getValue(id), value),
     enableSorting: false,
   },
-  {
-    id: 'account',
-    accessorFn: (row) => String(row.account_login),
-    header: 'บัญชี',
-    filterFn: (row, id, value: string[]) => inList(row.getValue(id), value),
-    enableSorting: false,
-  },
 ]

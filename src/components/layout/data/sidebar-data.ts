@@ -18,11 +18,7 @@ import {
   Users,
   MessagesSquare,
   ShieldCheck,
-  AudioWaveform,
-  Command,
-  GalleryVerticalEnd,
   CandlestickChart,
-  CalendarDays,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -32,28 +28,6 @@ export const sidebarData: SidebarData = {
     email: 'satnaingdev@gmail.com',
     avatar: '/avatars/shadcn.jpg',
   },
-  teams: [
-    {
-      name: 'MT5 Trading',
-      logo: CandlestickChart,
-      plan: 'Trade journal',
-    },
-    {
-      name: 'Shadcn Admin',
-      logo: Command,
-      plan: 'Vite + ShadcnUI',
-    },
-    {
-      name: 'Acme Inc',
-      logo: GalleryVerticalEnd,
-      plan: 'Enterprise',
-    },
-    {
-      name: 'Acme Corp.',
-      logo: AudioWaveform,
-      plan: 'Startup',
-    },
-  ],
   navGroups: [
     {
       title: 'General',
@@ -62,11 +36,6 @@ export const sidebarData: SidebarData = {
           title: 'ประวัติการเทรด',
           url: '/trades',
           icon: CandlestickChart,
-        },
-        {
-          title: 'ปฏิทินกำไร',
-          url: '/calendar',
-          icon: CalendarDays,
         },
         {
           title: 'Dashboard',

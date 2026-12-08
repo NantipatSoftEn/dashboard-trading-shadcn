@@ -12,40 +12,44 @@ import { computeTradeStats } from '../lib/stats'
 
 type TradesSummaryProps = {
   positions: Position[]
-  /** Accounts in view: Equity and Balance are their sum as of the last sync */
-  accounts: TradingAccount[]
-  currency?: string | null
+  /** Equity and Balance come from this account as of its last sync */
+  account: TradingAccount
+  /** What the trade statistics cover, e.g. the calendar month */
+  scope?: string
 }
 
 const ratio = (v: number | null) => (v === null ? '—' : v.toFixed(2))
 
 export function TradesSummary({
   positions,
-  accounts,
-  currency,
+  account,
+  scope,
 }: TradesSummaryProps) {
   const s = computeTradeStats(positions)
-  const sumOf = (key: 'equity' | 'balance') =>
-    accounts.some((a) => a[key] !== null)
-      ? accounts.reduce((t, a) => t + (a[key] ?? 0), 0)
-      : null
-  const money = (v: number | null) => formatCurrency(v, currency)
+  const money = (v: number | null) => formatCurrency(v, account.currency)
 
   return (
     <Card className='gap-4'>
       <CardHeader>
-        <CardTitle className='text-lg'>Statistics</CardTitle>
+        <CardTitle className='text-lg'>
+          Statistics
+          {scope && (
+            <span className='ms-2 text-sm font-normal text-muted-foreground'>
+              {scope}
+            </span>
+          )}
+        </CardTitle>
       </CardHeader>
       <CardContent className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
         <Stat
           label='Equity'
-          info='มูลค่าพอร์ตรวมไม้ที่ยังเปิดอยู่ จาก MT5 ตอน sync ล่าสุด ไม่เปลี่ยนตามตัวกรอง'
-          value={money(sumOf('equity'))}
+          info='มูลค่าพอร์ตรวมไม้ที่ยังเปิดอยู่ จาก MT5 ตอน sync ล่าสุด ไม่เปลี่ยนตามตัวกรองหรือเดือน'
+          value={money(account.equity)}
         />
         <Stat
           label='Balance'
-          info='ยอดเงินในบัญชี (ไม่รวมไม้ที่ยังเปิด) จาก MT5 ตอน sync ล่าสุด ไม่เปลี่ยนตามตัวกรอง'
-          value={money(sumOf('balance'))}
+          info='ยอดเงินในบัญชี (ไม่รวมไม้ที่ยังเปิด) จาก MT5 ตอน sync ล่าสุด ไม่เปลี่ยนตามตัวกรองหรือเดือน'
+          value={money(account.balance)}
         />
         <Stat
           label='Net P&L'

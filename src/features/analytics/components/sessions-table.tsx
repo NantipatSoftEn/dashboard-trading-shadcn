@@ -8,54 +8,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  formatThaiWindow,
+  marketStatus,
+} from '@/features/market-hours/lib/markets'
 import { formatMoney, profitClass } from '@/features/trades/lib/format'
 import {
-  CLOSE_HOUR,
-  OPEN_HOUR,
   type MarketSession,
   type SessionStats,
   formatDuration,
 } from '../lib/sessions'
 
-const thaiTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Bangkok',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
-
-/** Today's open–close of a market in Thai time, e.g. "15:00–24:00". */
-function thaiHours(session: MarketSession, now = new Date()) {
-  // Find the UTC hours today when the market's local clock reads OPEN_HOUR and CLOSE_HOUR
-  const localHour = new Intl.DateTimeFormat('en-GB', {
-    timeZone: session.timeZone,
-    hour: '2-digit',
-    hourCycle: 'h23',
-  })
-  const base = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  )
-  const find = (h: number, from: number) => {
-    for (let k = 0; k < 48; k++) {
-      const t = new Date(from + k * 3600_000)
-      if (Number(localHour.format(t)) === h) return t
-    }
-    return null
-  }
-  const open = find(OPEN_HOUR, base)
-  const close = open && find(CLOSE_HOUR, open.getTime())
-  if (!open || !close) return ''
-  const fmt = (t: Date) => thaiTime.format(t).replace(/^00:/, '24:')
-  return `${thaiTime.format(open)}–${fmt(close)}`
-}
-
-const flagColors: Record<MarketSession['id'], string> = {
-  sydney: 'bg-blue-800 text-white',
-  tokyo: 'bg-white text-red-600 ring-1 ring-border',
-  london: 'bg-blue-900 text-white',
-  newyork: 'bg-red-700 text-white',
+/** Open–close of a market in Thai time today (or its next trading day), e.g. "15:00–24:00". */
+function thaiHours(session: MarketSession) {
+  return formatThaiWindow(marketStatus(session, new Date()).window)
 }
 
 type SessionsTableProps = {
@@ -89,10 +55,8 @@ export function SessionsTable({ stats, currency }: SessionsTableProps) {
                   <TableCell className='ps-4'>
                     <div className='flex items-center gap-2'>
                       <span
-                        className={cn(
-                          'flex size-7 items-center justify-center rounded-full text-[10px] font-bold',
-                          flagColors[s.session.id]
-                        )}
+                        className='flex size-7 items-center justify-center rounded-full text-[10px] font-bold text-white'
+                        style={{ backgroundColor: s.session.color }}
                       >
                         {s.session.code}
                       </span>
@@ -136,10 +100,10 @@ export function SessionsTable({ stats, currency }: SessionsTableProps) {
         </CardContent>
       </Card>
       <p className='text-xs text-muted-foreground'>
-        ไม้หนึ่งนับเข้าทุกตลาดที่เปิดอยู่ตอนเปิดไม้ (ตลาดเปิด{' '}
-        {String(OPEN_HOUR).padStart(2, '0')}:00–{CLOSE_HOUR}:00 ตามเวลาท้องถิ่น
-        ปรับ daylight saving ให้เอง) ช่วงที่ตลาดซ้อนกันจึงนับมากกว่า 1 ครั้ง
-        เวลาในตารางเป็นเวลาไทยของวันนี้
+        ไม้หนึ่งนับเข้าทุกตลาดที่เปิดอยู่ตอนเปิดไม้
+        (เวลาเปิด-ปิดเดียวกับหน้าเวลาตลาด ตามเวลาท้องถิ่นของแต่ละตลาด ปรับ
+        daylight saving ให้เอง ปิดเสาร์-อาทิตย์) ช่วงที่ตลาดซ้อนกันจึงนับมากกว่า
+        1 ครั้ง เวลาในตารางเป็นเวลาไทยของวันนี้
       </p>
     </div>
   )

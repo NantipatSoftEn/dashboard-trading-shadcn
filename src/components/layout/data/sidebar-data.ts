@@ -19,6 +19,7 @@ import {
   MessagesSquare,
   ShieldCheck,
   CandlestickChart,
+  Clock,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -36,6 +37,11 @@ export const sidebarData: SidebarData = {
           title: 'ประวัติการเทรด',
           url: '/trades',
           icon: CandlestickChart,
+        },
+        {
+          title: 'เวลาตลาด',
+          url: '/market-hours',
+          icon: Clock,
         },
         {
           title: 'Dashboard',

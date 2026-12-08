@@ -134,7 +134,7 @@ describe('sessions', () => {
   })
 
   it('counts a trade in every market open when it was opened', () => {
-    // 13:30 UTC in December: London 13:30 and New York 08:30 are both open
+    // 13:30 UTC in December: London 13:30 and COMEX (New York 08:30) are open, US stocks not yet
     const t = trade(100, {
       open_time: '2026-12-01T13:30:00Z',
       close_time: '2026-12-01T15:30:00Z',
@@ -146,11 +146,12 @@ describe('sessions', () => {
     const stats = computeSessionStats([t, loss])
     const by = Object.fromEntries(stats.map((s) => [s.session.id, s]))
     expect(by.london.trades).toBe(1)
-    expect(by.newyork.trades).toBe(1)
-    expect(by.newyork.winRate).toBe(100)
-    expect(by.tokyo.trades).toBe(1) // 10:00 in Tokyo
-    expect(by.tokyo.avgLoss).toBe(-40)
-    expect(by.tokyo.bestSymbol).toBe('EURUSD')
+    expect(by.comex.trades).toBe(1)
+    expect(by.comex.winRate).toBe(100)
+    expect(by.usa.trades).toBe(0)
+    expect(by.japan.trades).toBe(1) // 10:00 in Tokyo
+    expect(by.japan.avgLoss).toBe(-40)
+    expect(by.japan.bestSymbol).toBe('EURUSD')
     expect(by.london.avgDurationMs).toBe(2 * 3600_000)
   })
 

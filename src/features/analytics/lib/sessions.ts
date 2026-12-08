@@ -1,43 +1,16 @@
+import {
+  isMarketOpen,
+  MARKETS,
+  type Market,
+} from '@/features/market-hours/lib/markets'
 import { type Position } from '@/features/trades/data/types'
 
-export type MarketSession = {
-  id: 'sydney' | 'tokyo' | 'london' | 'newyork'
-  name: string
-  timeZone: string
-  /** Country code shown in the badge */
-  code: string
-}
+/** Sessions are the markets on the market hours page, so both always agree. */
+export const SESSIONS = MARKETS
+export type MarketSession = Market
 
-/** Markets in the order they open each day. Each is open 08:00–17:00 local time (DST follows the city). */
-export const SESSIONS: MarketSession[] = [
-  { id: 'sydney', name: 'Sydney', timeZone: 'Australia/Sydney', code: 'AU' },
-  { id: 'tokyo', name: 'Tokyo', timeZone: 'Asia/Tokyo', code: 'JP' },
-  { id: 'london', name: 'London', timeZone: 'Europe/London', code: 'GB' },
-  { id: 'newyork', name: 'New York', timeZone: 'America/New_York', code: 'US' },
-]
-
-export const OPEN_HOUR = 8
-export const CLOSE_HOUR = 17
-
-const hourFormats = new Map<string, Intl.DateTimeFormat>()
-function localHour(time: Date, timeZone: string) {
-  let fmt = hourFormats.get(timeZone)
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    })
-    hourFormats.set(timeZone, fmt)
-  }
-  return Number(fmt.format(time))
-}
-
-/** Is the market open at this instant? */
-export function isSessionOpen(session: MarketSession, time: Date) {
-  const h = localHour(time, session.timeZone)
-  return h >= OPEN_HOUR && h < CLOSE_HOUR
-}
+/** Is the market open at this instant? (weekdays, local opening hours) */
+export const isSessionOpen = isMarketOpen
 
 export type SessionStats = {
   session: MarketSession

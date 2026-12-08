@@ -77,15 +77,17 @@ export function ProfitCalendar() {
         </div>
 
         {error ? (
-          <Notice title='โหลดข้อมูลไม่สำเร็จ'>{describeTradingError(error)}</Notice>
+          <Notice title='โหลดข้อมูลไม่สำเร็จ'>
+            {describeTradingError(error)}
+          </Notice>
         ) : loading ? (
           <div className='flex flex-1 items-center justify-center py-16 text-muted-foreground'>
             <Loader2 className='me-2 size-4 animate-spin' /> กำลังโหลด...
           </div>
         ) : viewer.data === false ? (
           <Notice title='บัญชีนี้ยังไม่มีสิทธิ์ดูข้อมูลเทรด'>
-            ต้องเพิ่ม user id ของบัญชีนี้ลงตาราง trading.viewers ใน Supabase ก่อน (ดู
-            mt5-sync/README.md)
+            ต้องเพิ่ม user id ของบัญชีนี้ลงตาราง trading.viewers ใน Supabase
+            ก่อน (ดู mt5-sync/README.md)
           </Notice>
         ) : (
           <CalendarView days={days} currency={accounts.data?.[0]?.currency} />

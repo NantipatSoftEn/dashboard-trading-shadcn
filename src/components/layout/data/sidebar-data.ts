@@ -21,6 +21,7 @@ import {
   CandlestickChart,
   Clock,
   Newspaper,
+  Coins,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -38,6 +39,11 @@ export const sidebarData: SidebarData = {
           title: 'ประวัติการเทรด',
           url: '/trades',
           icon: CandlestickChart,
+        },
+        {
+          title: 'กราฟทองคำ',
+          url: '/gold-chart',
+          icon: Coins,
         },
         {
           title: 'เวลาตลาด',

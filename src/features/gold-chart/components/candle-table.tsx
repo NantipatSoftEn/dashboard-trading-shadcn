@@ -1,0 +1,260 @@
+import { useEffect, useRef } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import {
+  type CandleRow,
+  formatBarTime,
+  PATTERN_INFO,
+  SESSION_INFO,
+  type Timeframe,
+  type TimeMode,
+} from '../lib/candles'
+
+export const PAGE_SIZE = 50
+
+type CandleTableProps = {
+  /** Filtered rows, newest first */
+  rows: CandleRow[]
+  tf: Timeframe
+  mode: TimeMode
+  digits: number
+  page: number
+  onPage: (page: number) => void
+  selectedIndex: number | null
+  onRowClick: (index: number) => void
+}
+
+const pts = (v: number) => v.toFixed(0)
+
+/** "+0.12", "-0.05", "0.00" (no "-0.00") */
+function formatChange(v: number | null) {
+  if (v === null) return '–'
+  const s = v.toFixed(2)
+  if (Number(s) === 0) return '0.00'
+  return v > 0 ? `+${s}` : s
+}
+
+function Head({ children, tip }: { children: React.ReactNode; tip?: string }) {
+  if (!tip) return <TableHead className='text-end'>{children}</TableHead>
+  return (
+    <TableHead className='text-end'>
+      <Tooltip>
+        <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
+          {children}
+        </TooltipTrigger>
+        <TooltipContent>{tip}</TooltipContent>
+      </Tooltip>
+    </TableHead>
+  )
+}
+
+export function CandleTable({
+  rows,
+  tf,
+  mode,
+  digits,
+  page,
+  onPage,
+  selectedIndex,
+  onRowClick,
+}: CandleTableProps) {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const current = Math.min(page, pages - 1)
+  const shown = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+  const selectedRef = useRef<HTMLTableRowElement>(null)
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIndex, current])
+
+  return (
+    <div className='flex flex-col gap-3'>
+      <div className='max-h-[640px] overflow-auto rounded-md border'>
+        <Table>
+          <TableHeader className='sticky top-0 z-10 bg-background'>
+            <TableRow>
+              <TableHead>
+                {mode === 'thai' ? 'เวลา (ไทย)' : 'เวลา (server)'}
+              </TableHead>
+              <Head>Open</Head>
+              <Head>High</Head>
+              <Head>Low</Head>
+              <Head>Close</Head>
+              <Head tip='High − Low เป็น points'>Range</Head>
+              <Head tip='|Close − Open| เป็น points'>Body</Head>
+              <Head tip='High − max(Open, Close) เป็น points และ % ของ range'>
+                ไส้บน
+              </Head>
+              <Head tip='min(Open, Close) − Low เป็น points และ % ของ range'>
+                ไส้ล่าง
+              </Head>
+              <Head tip='Close เทียบกับ Close ของแท่งก่อนหน้า'>%</Head>
+              <Head tip='จำนวน tick ในแท่ง (Tick volume ของ MT5)'>Vol</Head>
+              <Head tip='Spread ตอนเปิดแท่ง เป็น points'>Spread</Head>
+              <TableHead>Session</TableHead>
+              <TableHead>รูปแบบ</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={14}
+                  className='h-24 text-center text-muted-foreground'
+                >
+                  ไม่มีแท่งที่ตรงกับตัวกรอง
+                </TableCell>
+              </TableRow>
+            ) : (
+              shown.map((r) => {
+                const selected = r.index === selectedIndex
+                const pct = (v: number) =>
+                  r.range > 0 ? ` (${Math.round((v / r.range) * 100)}%)` : ''
+                return (
+                  <TableRow
+                    key={r.index}
+                    ref={selected ? selectedRef : undefined}
+                    data-state={selected ? 'selected' : undefined}
+                    className={cn(
+                      'cursor-pointer tabular-nums',
+                      selected && 'bg-amber-500/15 hover:bg-amber-500/20'
+                    )}
+                    onClick={() => onRowClick(r.index)}
+                  >
+                    <TableCell className='whitespace-nowrap'>
+                      <span
+                        className={cn(
+                          'me-2 inline-block size-2 rounded-full',
+                          r.direction === 'up'
+                            ? 'bg-green-600'
+                            : r.direction === 'down'
+                              ? 'bg-red-600'
+                              : 'bg-muted-foreground'
+                        )}
+                      />
+                      {formatBarTime(r.display, tf, mode)}
+                    </TableCell>
+                    <TableCell className='text-end'>
+                      {r.open.toFixed(digits)}
+                    </TableCell>
+                    <TableCell className='text-end'>
+                      {r.high.toFixed(digits)}
+                    </TableCell>
+                    <TableCell className='text-end'>
+                      {r.low.toFixed(digits)}
+                    </TableCell>
+                    <TableCell className='text-end font-medium'>
+                      {r.close.toFixed(digits)}
+                    </TableCell>
+                    <TableCell className='text-end'>{pts(r.range)}</TableCell>
+                    <TableCell className='text-end'>{pts(r.body)}</TableCell>
+                    <TableCell className='text-end whitespace-nowrap'>
+                      {pts(r.upperWick)}
+                      <span className='text-xs text-muted-foreground'>
+                        {pct(r.upperWick)}
+                      </span>
+                    </TableCell>
+                    <TableCell className='text-end whitespace-nowrap'>
+                      {pts(r.lowerWick)}
+                      <span className='text-xs text-muted-foreground'>
+                        {pct(r.lowerWick)}
+                      </span>
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-end',
+                        r.changePct !== null &&
+                          r.changePct > 0 &&
+                          'text-green-600',
+                        r.changePct !== null &&
+                          r.changePct < 0 &&
+                          'text-red-600'
+                      )}
+                    >
+                      {formatChange(r.changePct)}
+                    </TableCell>
+                    <TableCell className='text-end'>
+                      {r.volume.toLocaleString('en-US')}
+                    </TableCell>
+                    <TableCell className='text-end'>{r.spread}</TableCell>
+                    <TableCell>
+                      <div className='flex gap-1'>
+                        {r.sessions.map((s) => (
+                          <span
+                            key={s}
+                            className='rounded px-1.5 py-0.5 text-[11px] font-medium text-white'
+                            style={{ backgroundColor: SESSION_INFO[s].color }}
+                          >
+                            {SESSION_INFO[s].label}
+                          </span>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className='flex min-w-36 flex-wrap gap-1'>
+                        {r.patterns.map((p) => (
+                          <span
+                            key={p}
+                            title={PATTERN_INFO[p].rule}
+                            className={cn(
+                              'rounded border px-1.5 py-0.5 text-[11px] whitespace-nowrap',
+                              PATTERN_INFO[p].tone === 'up' &&
+                                'border-green-600/40 text-green-700 dark:text-green-400',
+                              PATTERN_INFO[p].tone === 'down' &&
+                                'border-red-600/40 text-red-700 dark:text-red-400'
+                            )}
+                          >
+                            {PATTERN_INFO[p].short}
+                          </span>
+                        ))}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className='flex items-center justify-between gap-2 text-sm text-muted-foreground'>
+        <span>
+          {rows.length.toLocaleString('en-US')} แท่ง · หน้า {current + 1} /{' '}
+          {pages}
+        </span>
+        <div className='flex gap-2'>
+          <Button
+            variant='outline'
+            size='sm'
+            disabled={current === 0}
+            onClick={() => onPage(current - 1)}
+          >
+            <ChevronLeft className='size-4' /> ใหม่กว่า
+          </Button>
+          <Button
+            variant='outline'
+            size='sm'
+            disabled={current >= pages - 1}
+            onClick={() => onPage(current + 1)}
+          >
+            เก่ากว่า <ChevronRight className='size-4' />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

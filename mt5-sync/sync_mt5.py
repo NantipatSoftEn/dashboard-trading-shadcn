@@ -11,6 +11,9 @@ sync ทุกบัญชีที่เพิ่มไว้ในหน้า
     python sync_mt5.py --account 1234  ทำเฉพาะบัญชีนี้
     python sync_mt5.py --check-time    เช็กว่าตั้งเวลาโบรกเกอร์ถูกไหม แล้วจบ (ไม่ส่งข้อมูล)
     python sync_mt5.py --calendar-only ส่งเฉพาะปฏิทินข่าว (ไม่ล็อกอินบัญชี)
+    python sync_mt5.py --candles-full  ดึงแท่งเทียนทองคำ (หน้า /gold-chart) ใหม่ทั้งหมด
+
+ทุกรอบจะดึงแท่งเทียนทองคำจากบัญชีที่ตั้งเป็น "แหล่งราคา" ในหน้าเว็บกราฟทองคำ (ดู README)
 
 ทุกรอบจะส่งปฏิทินข่าวที่ Service EconomicCalendarExport ใน MT5 เขียนไว้ขึ้นไปด้วย (ดู README)
 
@@ -555,6 +558,163 @@ def sync_calendar(client: Any, cfg: Config) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Gold candles for /gold-chart (from the "price source" account)
+# --------------------------------------------------------------------------- #
+# (ชื่อ, ค่าคงที่ใน MetaTrader5, ดึงย้อนหลังกี่วัน: None = ทั้งหมดที่โบรกเกอร์มี)
+CANDLE_TIMEFRAMES: tuple[tuple[str, str, int | None], ...] = (
+    ("M15", "TIMEFRAME_M15", 730),
+    ("H1", "TIMEFRAME_H1", None),
+    ("H4", "TIMEFRAME_H4", None),
+    ("D1", "TIMEFRAME_D1", None),
+    ("W1", "TIMEFRAME_W1", None),
+    ("MN1", "TIMEFRAME_MN1", None),
+)
+CANDLE_OVERLAP_BARS = 3       # ดึงทับแท่งล่าสุดที่มีอยู่ เผื่อแท่งที่ยังไม่ปิดตอน sync ครั้งก่อน
+GOLD_SYMBOL_NAMES = ("XAUUSD", "GOLD", "XAUUSD.", "GOLDUSD")
+
+
+def read_price_source(client: Any) -> dict[str, Any]:
+    res = client.table("price_source").select("account_login, symbol").eq("id", 1).execute()
+    return res.data[0] if res.data else {}
+
+
+def price_source_login(source: dict[str, Any], accounts: list[dict[str, Any]]) -> int | None:
+    """บัญชีที่ตั้งไว้ในเว็บ ถ้ายังไม่ได้ตั้งใช้บัญชีแรกที่ sync อยู่"""
+    if source.get("account_login"):
+        return int(source["account_login"])
+    return int(accounts[0]["login"]) if accounts else None
+
+
+def find_gold_symbol(mt5: Any, wanted: str | None) -> Any:
+    """หา symbol ทองคำของโบรกเกอร์ (XAUUSD, XAUUSDm, GOLD ...) คืน symbol_info"""
+    if wanted:
+        info = mt5.symbol_info(wanted)
+        if info is None:
+            raise AccountError(f"ไม่พบ symbol {wanted} ในบัญชีนี้ เช็กชื่อในหน้าเว็บกราฟทองคำ")
+        return info
+    for name in GOLD_SYMBOL_NAMES:
+        info = mt5.symbol_info(name)
+        if info is not None:
+            return info
+    candidates = [s for s in (mt5.symbols_get("*XAU*") or ()) if s.name.upper().startswith("XAUUSD")]
+    candidates += [s for s in (mt5.symbols_get("*GOLD*") or ()) if "USD" in s.name.upper() or s.name.upper() == "GOLD"]
+    if not candidates:
+        raise AccountError("หา symbol ทองคำไม่เจอ ใส่ชื่อ symbol เองในหน้าเว็บกราฟทองคำ")
+    candidates.sort(key=lambda s: len(s.name))
+    return candidates[0]
+
+
+def latest_candle_server_time(client: Any, symbol: str, timeframe: str) -> datetime | None:
+    res = (
+        client.table("candles")
+        .select("time_server")
+        .eq("symbol", symbol)
+        .eq("timeframe", timeframe)
+        .order("time_server", desc=True)
+        .limit(1)
+        .execute()
+    )
+    if not res.data:
+        return None
+    return datetime.fromisoformat(str(res.data[0]["time_server"]).replace(" ", "T").split(".")[0])
+
+
+def rate_to_row(rate: Any, symbol: str, timeframe: str, clock: BrokerClock, now: str) -> dict[str, Any]:
+    server_time = server_dt_from_epoch(int(rate["time"]))
+    return {
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "time_server": server_time.isoformat(),
+        "time_utc": clock.to_utc(server_time).isoformat(),
+        "open": float(rate["open"]),
+        "high": float(rate["high"]),
+        "low": float(rate["low"]),
+        "close": float(rate["close"]),
+        "tick_volume": int(rate["tick_volume"]),
+        "spread": int(rate["spread"]),
+        "real_volume": int(rate["real_volume"]),
+        "synced_at": now,
+    }
+
+
+def copy_all_rates(mt5: Any, symbol: str, tf: int) -> Any:
+    """แท่งทั้งหมดที่ MT5 มี (ไม่เกินค่า Max bars in chart ของโปรแกรม)"""
+    info = mt5.terminal_info()
+    maxbars = int(getattr(info, "maxbars", 0) or 0) or 100_000
+    count = min(maxbars, 5_000_000)
+    while count >= 1000:
+        rates = mt5.copy_rates_from_pos(symbol, tf, 0, count)
+        if rates is not None and len(rates):
+            return rates
+        count //= 2
+    return mt5.copy_rates_from_pos(symbol, tf, 0, 1000)
+
+
+def sync_candles(mt5: Any, client: Any, wanted_symbol: str | None, clock: BrokerClock, full: bool) -> None:
+    """ดึงแท่งเทียนทองคำทุก timeframe ของบัญชีที่ล็อกอินอยู่ แล้วส่งขึ้น trading.candles"""
+    info = find_gold_symbol(mt5, wanted_symbol)
+    symbol = info.name
+    mt5.symbol_select(symbol, True)  # ต้องอยู่ใน Market Watch MT5 ถึงจะโหลดประวัติให้
+    now = datetime.now(UTC).isoformat()
+    now_server = clock.to_server(datetime.now(UTC)) + timedelta(days=1)
+    terminal = mt5.terminal_info()
+    maxbars = int(getattr(terminal, "maxbars", 0) or 0)
+    total = 0
+
+    for name, const, days in CANDLE_TIMEFRAMES:
+        tf = getattr(mt5, const)
+        last = None if full else latest_candle_server_time(client, symbol, name)
+        if last is not None:
+            # แท่งล่าสุดที่มีอยู่ถอยไปอีกนิด แล้วดึงถึงตอนนี้
+            step = {"M15": 15, "H1": 60, "H4": 240, "D1": 1440, "W1": 10080, "MN1": 44640}[name]
+            start = last - timedelta(minutes=step * CANDLE_OVERLAP_BARS)
+            rates = mt5.copy_rates_range(symbol, tf, epoch_from_server_dt(start), epoch_from_server_dt(now_server))
+        elif days is not None:
+            rates = mt5.copy_rates_range(
+                symbol, tf, epoch_from_server_dt(now_server - timedelta(days=days + 1)), epoch_from_server_dt(now_server)
+            )
+        else:
+            rates = copy_all_rates(mt5, symbol, tf)
+        if rates is None:
+            log.warning("ดึงแท่ง %s %s ไม่ได้: %s", symbol, name, mt5.last_error())
+            continue
+        rows = [rate_to_row(r, symbol, name, clock, now) for r in rates]
+        for part in chunked(rows, 1000):
+            client.table("candles").upsert(part, on_conflict="symbol,timeframe,time_server").execute()
+        total += len(rows)
+        if rows:
+            log.info("แท่ง %s %s: %d แท่ง (%s ถึง %s)", symbol, name, len(rows), rows[0]["time_server"][:16], rows[-1]["time_server"][:16])
+        if last is None and days is None and maxbars and len(rows) >= maxbars:
+            log.warning(
+                "แท่ง %s ได้มาเท่ากับค่า Max bars in chart (%d) ของ MT5 อาจยังไม่ครบ "
+                "ตั้งเป็น Unlimited ที่ Tools > Options > Charts แล้วรัน --candles-full",
+                name, maxbars,
+            )
+
+    client.table("price_source").upsert(
+        {
+            "id": 1,
+            "resolved_symbol": symbol,
+            "digits": int(info.digits),
+            "point": float(info.point),
+            "synced_at": datetime.now(UTC).isoformat(),
+            "sync_error": None,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+    ).execute()
+    log.info("ส่งแท่งเทียนทองคำ %s ขึ้น Supabase แล้ว %d แท่ง", symbol, total)
+
+
+def mark_candles_error(client: Any, message: str) -> None:
+    try:
+        client.table("price_source").upsert(
+            {"id": 1, "sync_error": message[:500], "updated_at": datetime.now(UTC).isoformat()}
+        ).execute()
+    except Exception as exc:
+        log.error("บันทึกสถานะแท่งเทียนไม่ได้: %s", explain_supabase_error(exc))
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def setup_logging() -> None:
@@ -626,6 +786,7 @@ def run(args: argparse.Namespace) -> int:
         publish_public_key(client, private_key, created)
         migrate_env_account(client, cfg, private_key)
         accounts = accounts_to_sync(client, args.account)
+        source = read_price_source(client)
     except SystemExit:
         raise
     except Exception as exc:
@@ -634,6 +795,11 @@ def run(args: argparse.Namespace) -> int:
     if not accounts:
         log.info("ยังไม่มีบัญชีที่ต้อง sync เพิ่มบัญชีได้ที่หน้าเว็บ (เมนูบัญชีมุมซ้ายบน)")
         return 0
+
+    all_accounts = accounts if not args.account else accounts_to_sync(client, None)
+    candle_login = price_source_login(source, all_accounts)
+    if source.get("account_login") and candle_login not in {int(a["login"]) for a in all_accounts}:
+        log.warning("บัญชีแหล่งราคา #%s ถูกหยุด sync อยู่ จึงไม่ได้ดึงแท่งเทียนทองคำ", candle_login)
 
     start_mt5(mt5, cfg)
     failed = 0
@@ -661,6 +827,13 @@ def run(args: argparse.Namespace) -> int:
                 count = sync_account(mt5, client, cfg, args, account, clock)
                 mark_account(client, login, None)
                 log.info("ส่งขึ้น Supabase แล้ว %d ดีล", count)
+                if login == candle_login:
+                    try:
+                        sync_candles(mt5, client, source.get("symbol"), clock, args.candles_full)
+                    except Exception as exc:
+                        message = str(exc) if isinstance(exc, AccountError) else explain_supabase_error(exc)
+                        log.error("ดึงแท่งเทียนทองคำไม่สำเร็จ: %s", message)
+                        mark_candles_error(client, message)
             except SystemExit:
                 raise
             except Exception as exc:
@@ -685,6 +858,7 @@ def main() -> int:
     parser.add_argument("--full", action="store_true", help="ดึงประวัติทั้งหมดใหม่")
     parser.add_argument("--check-time", action="store_true", help="เช็กเวลาเซิร์ฟเวอร์อย่างเดียว")
     parser.add_argument("--calendar-only", action="store_true", help="ส่งเฉพาะปฏิทินข่าว")
+    parser.add_argument("--candles-full", action="store_true", help="ดึงแท่งเทียนทองคำใหม่ทั้งหมด")
     parser.add_argument("--account", type=int, help="sync เฉพาะเลขบัญชีนี้")
     args = parser.parse_args()
     setup_logging()

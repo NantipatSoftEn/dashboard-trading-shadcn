@@ -3,6 +3,7 @@
  * display times, summary stats and CSV. Pure functions, no React.
  */
 import { isMarketOpen, MARKETS } from '@/features/market-hours/lib/markets'
+import { type Phase, type PhaseBar } from './phases'
 
 export const TIMEFRAMES = ['M15', 'H1', 'H4', 'D1', 'W1', 'MN1'] as const
 export type Timeframe = (typeof TIMEFRAMES)[number]
@@ -219,6 +220,8 @@ export type CandleRow = Candle & {
   direction: 'up' | 'down' | 'flat'
   sessions: Session[]
   patterns: Pattern[]
+  /** Price delivery phase (null when phases were not computed) */
+  phase: PhaseBar | null
 }
 
 export function displayTime(c: Candle, tf: Timeframe, mode: TimeMode) {
@@ -230,7 +233,9 @@ export function buildRows(
   candles: Candle[],
   tf: Timeframe,
   point: number,
-  mode: TimeMode
+  mode: TimeMode,
+  /** From detectPhases(), same order as candles */
+  phases?: PhaseBar[]
 ): CandleRow[] {
   const intraday = isIntraday(tf)
   const pts = (v: number) => v / point
@@ -248,6 +253,7 @@ export function buildRows(
       direction: c.close > c.open ? 'up' : c.close < c.open ? 'down' : 'flat',
       sessions: intraday ? barSessions(c.utc) : [],
       patterns: candlePatterns(c, prev),
+      phase: phases?.[i] ?? null,
     }
   })
 }
@@ -280,6 +286,8 @@ export type CandleFilters = {
   sessions: Session[]
   patterns: Pattern[]
   directions: Direction[]
+  /** Price delivery phases (any of them) */
+  phases?: Phase[]
   /** Only bars with these indexes (chart's visible range) */
   indexRange?: [number, number]
 }
@@ -305,6 +313,8 @@ export function filterRows(rows: CandleRow[], f: CandleFilters) {
     if (f.sessions.length && !f.sessions.some((s) => r.sessions.includes(s)))
       return false
     if (f.patterns.length && !f.patterns.some((p) => r.patterns.includes(p)))
+      return false
+    if (f.phases?.length && !(r.phase && f.phases.includes(r.phase.phase)))
       return false
     return true
   })
@@ -369,6 +379,13 @@ export function formatBarTime(display: number, tf: Timeframe, mode: TimeMode) {
   return `${date} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
+/** "expansion_up", "retracement_down", "consolidation" or "" */
+export function phaseLabel(p: PhaseBar | null) {
+  if (!p) return ''
+  if (p.dir === 0) return p.phase
+  return `${p.phase}_${p.dir > 0 ? 'up' : 'down'}`
+}
+
 /** "2026-12-10 14:00" for CSV. */
 function isoBarTime(display: number) {
   return new Date(display * 1000).toISOString().slice(0, 16).replace('T', ' ')
@@ -392,6 +409,7 @@ export function toCsv(rows: CandleRow[], digits: number, mode: TimeMode) {
     'direction',
     'sessions',
     'patterns',
+    'phase',
   ]
   const lines = rows.map((r) =>
     [
@@ -411,6 +429,7 @@ export function toCsv(rows: CandleRow[], digits: number, mode: TimeMode) {
       r.direction,
       r.sessions.join('|'),
       r.patterns.join('|'),
+      phaseLabel(r.phase),
     ].join(',')
   )
   return [head.join(','), ...lines].join('\n')

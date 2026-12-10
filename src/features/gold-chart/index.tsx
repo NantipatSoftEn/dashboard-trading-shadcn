@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getRouteApi } from '@tanstack/react-router'
 import { type UTCTimestamp } from 'lightweight-charts'
-import { AlertTriangle, Download, Info, Settings2, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Download,
+  Info,
+  Settings2,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -48,6 +60,15 @@ import {
   type TimeMode,
   toCsv,
 } from './lib/candles'
+import {
+  DEFAULT_PHASE_PARAMS,
+  detectPhases,
+  type Phase,
+  phaseColor,
+  PHASE_INFO,
+  type PhaseParams,
+  PHASES,
+} from './lib/phases'
 
 const route = getRouteApi('/_authenticated/gold-chart/')
 
@@ -55,6 +76,69 @@ const EMPTY_FILTERS: CandleFilters = {
   sessions: [],
   patterns: [],
   directions: [],
+  phases: [],
+}
+
+const PHASE_STORAGE_KEY = 'gold-chart.price-delivery'
+
+type PhaseSettings = { show: boolean; params: PhaseParams }
+
+function loadPhaseSettings(): PhaseSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PHASE_STORAGE_KEY) ?? '{}')
+    return {
+      show: saved.show ?? true,
+      params: { ...DEFAULT_PHASE_PARAMS, ...saved.params },
+    }
+  } catch {
+    return { show: true, params: DEFAULT_PHASE_PARAMS }
+  }
+}
+
+const PARAM_FIELDS: {
+  key: keyof PhaseParams
+  label: string
+  step: number
+  min: number
+}[] = [
+  { key: 'consMinBars', label: 'Consolidation: จำนวนแท่งขั้นต่ำ', step: 1, min: 2 },
+  {
+    key: 'consMaxAtr',
+    label: 'Consolidation: กรอบไม่เกิน (× ATR)',
+    step: 0.1,
+    min: 0.1,
+  },
+  {
+    key: 'dispMinAtr',
+    label: 'Displacement: body ขั้นต่ำ (× ATR)',
+    step: 0.1,
+    min: 0.1,
+  },
+  { key: 'dispWithin', label: 'Displacement: ภายใน (แท่ง)', step: 1, min: 1 },
+]
+
+/** Background colour swatch of a phase; expansion shows its up and down colours. */
+function PhaseSwatch({ phase }: { phase: Phase }) {
+  if (phase === 'expansion') {
+    return (
+      <span className='flex'>
+        <span
+          className='size-2.5 rounded-s-sm'
+          style={{ backgroundColor: phaseColor({ phase, dir: 1 }) }}
+        />
+        <span
+          className='size-2.5 rounded-e-sm'
+          style={{ backgroundColor: phaseColor({ phase, dir: -1 }) }}
+        />
+      </span>
+    )
+  }
+  return (
+    <span
+      className='size-2.5 rounded-sm'
+      style={{ backgroundColor: PHASE_INFO[phase].color }}
+    />
+  )
 }
 
 function Chip({
@@ -128,6 +212,15 @@ export function GoldChart() {
 
   const [mode, setMode] = useState<TimeMode>('thai')
   const [showTrades, setShowTrades] = useState(false)
+  const [phaseSettings, setPhaseSettings] = useState(loadPhaseSettings)
+  const updatePhaseSettings = (next: Partial<PhaseSettings>) => {
+    setPhaseSettings((cur) => {
+      const merged = { ...cur, ...next }
+      localStorage.setItem(PHASE_STORAGE_KEY, JSON.stringify(merged))
+      return merged
+    })
+  }
+  const showPhases = phaseSettings.show
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
   const [visible, setVisible] = useState<[number, number] | null>(null)
@@ -148,9 +241,13 @@ export function GoldChart() {
     })
   }
 
+  const phases = useMemo(
+    () => detectPhases(candles.data ?? [], phaseSettings.params),
+    [candles.data, phaseSettings.params]
+  )
   const rows = useMemo(
-    () => buildRows(candles.data ?? [], tf, point, mode),
-    [candles.data, tf, point, mode]
+    () => buildRows(candles.data ?? [], tf, point, mode, phases.bars),
+    [candles.data, tf, point, mode, phases]
   )
 
   // Newest first, as a table of history usually reads
@@ -248,6 +345,7 @@ export function GoldChart() {
     !!filters.to ||
     filters.patterns.length > 0 ||
     filters.directions.length > 0 ||
+    (filters.phases?.length ?? 0) > 0 ||
     (isIntraday(tf) && filters.sessions.length > 0)
 
   const noData =
@@ -310,12 +408,12 @@ export function GoldChart() {
             <AlertDescription>
               <ol className='list-decimal ps-4'>
                 <li>
-                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง
-                  &quot;Max bars in chart&quot; เป็น Unlimited
+                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง &quot;Max
+                  bars in chart&quot; เป็น Unlimited
                 </li>
                 <li>
-                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot;
-                  (ไม่เลือกก็ได้ จะใช้บัญชีแรก)
+                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot; (ไม่เลือกก็ได้
+                  จะใช้บัญชีแรก)
                 </li>
                 <li>รัน run_sync.bat หนึ่งครั้ง (ครั้งแรกใช้เวลาหลายนาที)</li>
               </ol>
@@ -334,6 +432,80 @@ export function GoldChart() {
                 ))}
               </div>
               <div className='flex flex-wrap items-center gap-4'>
+                <div className='flex items-center gap-2'>
+                  <Switch
+                    id='show-phases'
+                    checked={showPhases}
+                    onCheckedChange={(v) => updatePhaseSettings({ show: v })}
+                  />
+                  <Label htmlFor='show-phases' className='text-sm font-normal'>
+                    Price Delivery
+                  </Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        className='size-7'
+                        aria-label='ตั้งค่า Price Delivery'
+                      >
+                        <SlidersHorizontal className='size-4' />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align='end' className='w-80'>
+                      <div className='flex flex-col gap-3'>
+                        <div>
+                          <p className='text-sm font-medium'>ตั้งค่าการหา Phase</p>
+                          <p className='text-xs text-muted-foreground'>
+                            ATR(14) ของแต่ละ TF · แท่งล่าสุดอาจเปลี่ยนสีเมื่อมีแท่งใหม่
+                          </p>
+                        </div>
+                        {PARAM_FIELDS.map((f) => (
+                          <div
+                            key={f.key}
+                            className='flex items-center justify-between gap-3'
+                          >
+                            <Label
+                              htmlFor={`phase-${f.key}`}
+                              className='text-xs font-normal'
+                            >
+                              {f.label}
+                            </Label>
+                            <Input
+                              id={`phase-${f.key}`}
+                              type='number'
+                              className='h-8 w-20'
+                              step={f.step}
+                              min={f.min}
+                              value={phaseSettings.params[f.key]}
+                              onChange={(e) => {
+                                const v = Number(e.target.value)
+                                if (!Number.isFinite(v) || v < f.min) return
+                                updatePhaseSettings({
+                                  params: {
+                                    ...phaseSettings.params,
+                                    [f.key]: v,
+                                  },
+                                })
+                              }}
+                            />
+                          </div>
+                        ))}
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          onClick={() =>
+                            updatePhaseSettings({
+                              params: DEFAULT_PHASE_PARAMS,
+                            })
+                          }
+                        >
+                          ค่าเริ่มต้น
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
                 <div className='flex items-center gap-2'>
                   <Switch
                     id='show-trades'
@@ -386,11 +558,29 @@ export function GoldChart() {
                 point={point}
                 viewKey={`${symbol}-${tf}`}
                 markers={markers}
+                phases={phases}
+                showPhases={showPhases}
                 selectedIndex={selected}
                 scrollTo={scrollTo}
                 onSelect={onChartSelect}
                 onVisibleRange={onVisibleRange}
               />
+            )}
+            {showPhases && (
+              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+                {PHASES.map((p) => (
+                  <Tooltip key={p}>
+                    <TooltipTrigger className='flex cursor-help items-center gap-1.5'>
+                      <PhaseSwatch phase={p} />
+                      {PHASE_INFO[p].label}
+                    </TooltipTrigger>
+                    <TooltipContent className='max-w-72'>
+                      {PHASE_INFO[p].rule}
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+                <span>· เส้นประ = Equilibrium ของกรอบ</span>
+              </div>
             )}
             <p className='text-xs text-muted-foreground'>
               {isIntraday(tf)
@@ -405,9 +595,7 @@ export function GoldChart() {
 
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
-            <span className='w-20 text-sm text-muted-foreground'>
-              ช่วงวันที่
-            </span>
+            <span className='w-20 text-sm text-muted-foreground'>ช่วงวันที่</span>
             <Input
               type='date'
               aria-label='ตั้งแต่วันที่'
@@ -502,6 +690,31 @@ export function GoldChart() {
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>{PATTERN_INFO[p].rule}</TooltipContent>
+              </Tooltip>
+            ))}
+          </div>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='w-20 text-sm text-muted-foreground'>Phase</span>
+            {PHASES.map((p) => (
+              <Tooltip key={p}>
+                <TooltipTrigger asChild>
+                  <span>
+                    <Chip
+                      active={filters.phases?.includes(p) ?? false}
+                      onClick={() =>
+                        updateFilters({
+                          phases: toggle<Phase>(filters.phases ?? [], p),
+                        })
+                      }
+                    >
+                      <PhaseSwatch phase={p} />
+                      {PHASE_INFO[p].label}
+                    </Chip>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className='max-w-72'>
+                  {PHASE_INFO[p].rule}
+                </TooltipContent>
               </Tooltip>
             ))}
           </div>

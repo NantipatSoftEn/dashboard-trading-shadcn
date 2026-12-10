@@ -1,6 +1,8 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Copy } from 'lucide-react'
+import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Table,
@@ -28,6 +30,7 @@ import {
   drawdownLevel,
   type DrawdownLevel,
 } from './lib/lot'
+import { buildLotSummary } from './lib/summary'
 
 const route = getRouteApi('/_authenticated/lot-calculator/')
 
@@ -73,6 +76,22 @@ export function LotCalculator() {
         ? 'ดึงจาก Balance ของบัญชีที่เลือก'
         : 'ยังไม่มีบัญชี ใช้ค่าตัวอย่าง'
 
+  const copySummary = async () => {
+    const text = buildLotSummary({
+      ...inputs,
+      ddPct,
+      balance,
+      capitalTyped: search.capital !== undefined,
+      now: new Date(),
+    })
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('คัดลอกแล้ว')
+    } catch {
+      toast.error('คัดลอกไม่สำเร็จ เบราว์เซอร์ไม่อนุญาตให้เข้าถึง clipboard')
+    }
+  }
+
   const wipeout = result.wipeoutDistance
   const lossAtDragPct = capital > 0 ? (result.lossAtDrag / capital) * 100 : 0
 
@@ -86,12 +105,18 @@ export function LotCalculator() {
       </Header>
 
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
-        <div>
-          <h2 className='text-2xl font-bold tracking-tight'>คำนวณ Lot</h2>
-          <p className='text-sm text-muted-foreground'>
-            ทองคำ (XAUUSD) 1 lot ขยับ 1 point = $1 ·
-            จำลองราคาวิ่งสวนแล้วเปิดไม้เพิ่มตามระยะห่าง
-          </p>
+        <div className='flex flex-wrap items-start justify-between gap-2'>
+          <div>
+            <h2 className='text-2xl font-bold tracking-tight'>คำนวณ Lot</h2>
+            <p className='text-sm text-muted-foreground'>
+              ทองคำ (XAUUSD) 1 lot ขยับ 1 point = $1 ·
+              จำลองราคาวิ่งสวนแล้วเปิดไม้เพิ่มตามระยะห่าง
+            </p>
+          </div>
+          <Button variant='outline' onClick={copySummary}>
+            <Copy />
+            คัดลอกข้อมูล
+          </Button>
         </div>
 
         <Card className='gap-4'>

@@ -21,7 +21,13 @@ import { formatLots } from '@/features/trades/lib/format'
 import { LossChart } from './components/loss-chart'
 import { NumberField } from './components/number-field'
 import { formatPoints, formatUsd } from './lib/format'
-import { calculateLots, DEFAULTS } from './lib/lot'
+import {
+  calculateLots,
+  DEFAULTS,
+  distanceForLoss,
+  drawdownLevel,
+  type DrawdownLevel,
+} from './lib/lot'
 
 const route = getRouteApi('/_authenticated/lot-calculator/')
 
@@ -42,8 +48,17 @@ export function LotCalculator() {
     gap: search.gap ?? DEFAULTS.gap,
   }
   const result = calculateLots(inputs)
+  const ddPct = search.dd ?? DEFAULTS.maxDrawdownPct
+  const ddLimit = (capital * ddPct) / 100
+  const ddDistance = distanceForLoss(
+    ddLimit,
+    result.lotPerOrder,
+    inputs.orders,
+    inputs.gap
+  )
+  const dragLevel = drawdownLevel(result.lossAtDrag, ddLimit)
 
-  const set = (key: keyof typeof inputs, value: number) =>
+  const set = (key: keyof typeof inputs | 'dd', value: number) =>
     navigate({
       search: (prev) => ({ ...prev, [key]: value }),
       replace: true,
@@ -83,7 +98,7 @@ export function LotCalculator() {
           <CardHeader>
             <CardTitle className='text-lg'>ตั้งค่า</CardTitle>
           </CardHeader>
-          <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-5'>
+          <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
             <NumberField
               id='capital'
               label='ทุน ($)'
@@ -125,6 +140,14 @@ export function LotCalculator() {
               step={500}
               onChange={(v) => set('gap', v)}
             />
+            <NumberField
+              id='dd'
+              label='Drawdown สูงสุด (%)'
+              hint={`= ${formatUsd(ddLimit)} ของทุน`}
+              value={ddPct}
+              step={5}
+              onChange={(v) => set('dd', Math.min(100, v))}
+            />
           </CardContent>
         </Card>
 
@@ -134,6 +157,16 @@ export function LotCalculator() {
             <AlertDescription>
               Lot ต่อไม้ต่ำกว่า 0.01 ซึ่ง MT5 ส่งไม่ได้ ลองเพิ่มทุน ลดจำนวน
               point ที่หาร หรือลดจำนวนไม้
+            </AlertDescription>
+          </Alert>
+        )}
+        {dragLevel === 'over' && (
+          <Alert variant='destructive'>
+            <AlertTriangle />
+            <AlertDescription>
+              โดนลาก {formatPoints(inputs.drag)} จุด ขาดทุน{' '}
+              {formatUsd(result.lossAtDrag)} ({lossAtDragPct.toFixed(1)}%)
+              เกินเพดาน Drawdown {ddPct}% ({formatUsd(ddLimit)}) แล้ว
             </AlertDescription>
           </Alert>
         )}
@@ -148,7 +181,7 @@ export function LotCalculator() {
           </Alert>
         )}
 
-        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'>
           <SummaryCard
             label='Lot ทั้งหมด'
             value={formatLots(result.totalLot)}
@@ -164,6 +197,21 @@ export function LotCalculator() {
             value={formatUsd(-result.lossAtDrag)}
             note={`${lossAtDragPct.toFixed(1)}% ของทุน · เหลือ ${formatUsd(capital - result.lossAtDrag)}`}
             negative={result.lossAtDrag > 0}
+            level={dragLevel}
+          />
+          <SummaryCard
+            label={`ชนเพดาน DD ${ddPct}% เมื่อโดนลาก`}
+            value={
+              ddDistance === null ? '—' : `${formatPoints(ddDistance)} จุด`
+            }
+            note={
+              ddDistance === null
+                ? 'ยังไม่มี lot เปิด'
+                : ddDistance <= inputs.drag
+                  ? `ขาดทุนถึง ${formatUsd(ddLimit)} ก่อนระยะโดนลาก`
+                  : `ขาดทุนถึง ${formatUsd(ddLimit)} · ยังเหลือ ${formatPoints(ddDistance - inputs.drag)} จุด`
+            }
+            negative={ddDistance !== null && ddDistance <= inputs.drag}
           />
           <SummaryCard
             label='ทุนหมดเมื่อโดนลาก'
@@ -182,7 +230,12 @@ export function LotCalculator() {
             <CardTitle className='text-lg'>ขาดทุนลอยตามระยะที่โดนลาก</CardTitle>
           </CardHeader>
           <CardContent>
-            <LossChart steps={result.steps} capital={capital} />
+            <LossChart
+              steps={result.steps}
+              capital={capital}
+              ddLimit={ddLimit}
+              ddPct={ddPct}
+            />
           </CardContent>
         </Card>
 
@@ -200,36 +253,49 @@ export function LotCalculator() {
                   <TableHead className='text-right'>ขาดทุนลอย</TableHead>
                   <TableHead className='text-right'>Equity</TableHead>
                   <TableHead className='text-right'>% ของทุน</TableHead>
+                  <TableHead className='text-right'>เพดาน DD</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {result.steps.map((s) => (
-                  <TableRow
-                    key={s.distance}
-                    className={s.equity <= 0 ? 'bg-red-500/10' : undefined}
-                  >
-                    <TableCell className='tabular-nums'>
-                      {formatPoints(s.distance)}
-                    </TableCell>
-                    <TableCell className='text-right tabular-nums'>
-                      {s.openOrders}
-                    </TableCell>
-                    <TableCell className='text-right tabular-nums'>
-                      {formatLots(s.openLots)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right tabular-nums ${s.loss > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
+                {result.steps.map((s) => {
+                  const level = drawdownLevel(s.loss, ddLimit)
+                  return (
+                    <TableRow
+                      key={s.distance}
+                      className={
+                        s.equity <= 0 || level === 'over'
+                          ? 'bg-red-500/10 hover:bg-red-500/15'
+                          : level === 'near'
+                            ? 'bg-amber-500/10 hover:bg-amber-500/15'
+                            : undefined
+                      }
                     >
-                      {formatUsd(-s.loss)}
-                    </TableCell>
-                    <TableCell className='text-right tabular-nums'>
-                      {formatUsd(s.equity)}
-                    </TableCell>
-                    <TableCell className='text-right tabular-nums'>
-                      {s.lossPct.toFixed(1)}%
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      <TableCell className='tabular-nums'>
+                        {formatPoints(s.distance)}
+                      </TableCell>
+                      <TableCell className='text-right tabular-nums'>
+                        {s.openOrders}
+                      </TableCell>
+                      <TableCell className='text-right tabular-nums'>
+                        {formatLots(s.openLots)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right tabular-nums ${s.loss > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
+                      >
+                        {formatUsd(-s.loss)}
+                      </TableCell>
+                      <TableCell className='text-right tabular-nums'>
+                        {formatUsd(s.equity)}
+                      </TableCell>
+                      <TableCell className='text-right tabular-nums'>
+                        {s.lossPct.toFixed(1)}%
+                      </TableCell>
+                      <TableCell className='text-right'>
+                        <LevelBadge level={level} />
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </CardContent>
@@ -244,14 +310,16 @@ function SummaryCard({
   value,
   note,
   negative,
+  level = 'ok',
 }: {
   label: string
   value: string
   note: string
   negative?: boolean
+  level?: DrawdownLevel
 }) {
   return (
-    <Card className='gap-1 py-4'>
+    <Card className={`gap-1 py-4 ${LEVEL_CARD[level]}`}>
       <CardContent className='grid gap-1 px-4'>
         <div className='text-sm text-muted-foreground'>{label}</div>
         <div
@@ -263,4 +331,26 @@ function SummaryCard({
       </CardContent>
     </Card>
   )
+}
+
+const LEVEL_CARD: Record<DrawdownLevel, string> = {
+  ok: '',
+  near: 'border-amber-500/60 bg-amber-500/10',
+  over: 'border-red-500/60 bg-red-500/10',
+}
+
+function LevelBadge({ level }: { level: DrawdownLevel }) {
+  if (level === 'over')
+    return (
+      <span className='text-xs font-semibold text-red-600 dark:text-red-400'>
+        เกินแล้ว
+      </span>
+    )
+  if (level === 'near')
+    return (
+      <span className='text-xs font-semibold text-amber-600 dark:text-amber-400'>
+        ใกล้เพดาน
+      </span>
+    )
+  return <span className='text-xs text-muted-foreground'>ปลอดภัย</span>
 }

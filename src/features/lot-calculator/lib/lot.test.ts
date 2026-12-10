@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { calculateLots, floorLot, lossAt } from './lot'
+import {
+  calculateLots,
+  distanceForLoss,
+  drawdownLevel,
+  floorLot,
+  lossAt,
+} from './lot'
 
 describe('lot calculator', () => {
   it('divides capital by points and splits the lot evenly', () => {
@@ -92,5 +98,23 @@ describe('lot calculator', () => {
     expect(r.totalLot).toBe(0)
     expect(r.wipeoutDistance).toBeNull()
     expect(r.lossAtDrag).toBe(0)
+  })
+
+  it('finds the distance where the loss hits the drawdown limit', () => {
+    // 0.16 lot × 5 orders every 2500: loss at 2500 = 400, at 5000 = 1200
+    expect(distanceForLoss(1200, 0.16, 5, 2500)).toBeCloseTo(5000)
+    // loss at 7500 = 2400; past it 4 orders × 0.16 = 0.64 $/point
+    expect(distanceForLoss(3000, 0.16, 5, 2500)).toBeCloseTo(7500 + 600 / 0.64)
+    expect(distanceForLoss(0, 0.16, 5, 2500)).toBeNull()
+    expect(distanceForLoss(100, 0, 5, 2500)).toBeNull()
+  })
+
+  it('grades a loss against the drawdown limit', () => {
+    expect(drawdownLevel(0, 3000)).toBe('ok')
+    expect(drawdownLevel(2399, 3000)).toBe('ok')
+    expect(drawdownLevel(2400, 3000)).toBe('near')
+    expect(drawdownLevel(3000, 3000)).toBe('near')
+    expect(drawdownLevel(3001, 3000)).toBe('over')
+    expect(drawdownLevel(5000, 0)).toBe('ok')
   })
 })

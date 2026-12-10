@@ -15,6 +15,8 @@ const lotCalculatorSearchSchema = z.object({
   drag: positive,
   /** Points between orders (default 2500) */
   gap: positive,
+  /** Max drawdown the trader accepts, in % of capital (default 30) */
+  dd: z.coerce.number().positive().max(100).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/lot-calculator/')({

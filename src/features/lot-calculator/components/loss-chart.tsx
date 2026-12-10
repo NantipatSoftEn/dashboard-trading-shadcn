@@ -15,17 +15,47 @@ import { type DragStep } from '../lib/lot'
 type LossChartProps = {
   steps: DragStep[]
   capital: number
+  /** Max drawdown in $ */
+  ddLimit: number
+  ddPct: number
 }
 
+const SAFE_COLOR = '#3b82f6'
+const OVER_COLOR = '#dc2626'
+
 /** Floating loss as price runs against the first order. */
-export function LossChart({ steps, capital }: LossChartProps) {
+export function LossChart({ steps, capital, ddLimit, ddPct }: LossChartProps) {
   const maxLoss = steps[steps.length - 1]?.loss ?? 0
   // Show the capital line only when the loss gets near it.
   const showCapital = capital > 0 && maxLoss >= capital * 0.5
+  const showLimit = ddLimit > 0
+  const yMax = Math.max(
+    maxLoss,
+    showCapital ? capital : 0,
+    showLimit ? ddLimit * 1.1 : 0
+  )
+  // The area's box runs from maxLoss (top) down to 0, so the colour switches
+  // where the drawdown limit sits inside it.
+  const split =
+    showLimit && maxLoss > ddLimit ? (maxLoss - ddLimit) / maxLoss : 0
 
   return (
     <ResponsiveContainer width='100%' height={260}>
       <AreaChart data={steps} margin={{ left: 8, right: 16, top: 8 }}>
+        <defs>
+          <linearGradient id='loss-stroke' x1='0' y1='0' x2='0' y2='1'>
+            <stop offset={0} stopColor={OVER_COLOR} />
+            <stop offset={split} stopColor={OVER_COLOR} />
+            <stop offset={split} stopColor={SAFE_COLOR} />
+            <stop offset={1} stopColor={SAFE_COLOR} />
+          </linearGradient>
+          <linearGradient id='loss-fill' x1='0' y1='0' x2='0' y2='1'>
+            <stop offset={0} stopColor={OVER_COLOR} stopOpacity={0.3} />
+            <stop offset={split} stopColor={OVER_COLOR} stopOpacity={0.3} />
+            <stop offset={split} stopColor={SAFE_COLOR} stopOpacity={0.15} />
+            <stop offset={1} stopColor={SAFE_COLOR} stopOpacity={0.15} />
+          </linearGradient>
+        </defs>
         <CartesianGrid vertical={false} strokeOpacity={0.15} />
         <XAxis
           dataKey='distance'
@@ -41,7 +71,7 @@ export function LossChart({ steps, capital }: LossChartProps) {
         <YAxis
           dataKey='loss'
           tickFormatter={(v: number) => `$${Math.round(v).toLocaleString()}`}
-          domain={[0, showCapital ? Math.max(capital, maxLoss) : 'auto']}
+          domain={[0, yMax > 0 ? yMax : 'auto']}
           stroke='#888888'
           fontSize={12}
           tickLine={false}
@@ -62,6 +92,19 @@ export function LossChart({ steps, capital }: LossChartProps) {
             }}
           />
         )}
+        {showLimit && (
+          <ReferenceLine
+            y={ddLimit}
+            stroke={OVER_COLOR}
+            strokeDasharray='6 4'
+            label={{
+              value: `เพดาน DD ${ddPct}%`,
+              position: 'insideBottomLeft',
+              fontSize: 12,
+              fill: OVER_COLOR,
+            }}
+          />
+        )}
         <Tooltip
           content={({ active, payload }) => {
             const p = active && (payload?.[0]?.payload as DragStep | undefined)
@@ -71,8 +114,11 @@ export function LossChart({ steps, capital }: LossChartProps) {
                 <div className='text-muted-foreground'>
                   โดนลาก {formatPoints(p.distance)} จุด
                 </div>
-                <div className='font-semibold text-red-600 tabular-nums dark:text-red-400'>
+                <div
+                  className={`font-semibold tabular-nums ${p.loss > ddLimit && ddLimit > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
+                >
                   ขาดทุน {formatUsd(-p.loss)} ({p.lossPct.toFixed(1)}%)
+                  {p.loss > ddLimit && ddLimit > 0 ? ' · เกินเพดาน DD' : ''}
                 </div>
                 <div className='tabular-nums'>
                   {p.openOrders} ไม้ รวม {formatLots(p.openLots)} lot
@@ -84,10 +130,9 @@ export function LossChart({ steps, capital }: LossChartProps) {
         <Area
           type='linear'
           dataKey='loss'
-          stroke='currentColor'
-          className='text-red-500'
-          fill='currentColor'
-          fillOpacity={0.2}
+          stroke='url(#loss-stroke)'
+          strokeWidth={2}
+          fill='url(#loss-fill)'
           isAnimationActive={false}
         />
       </AreaChart>

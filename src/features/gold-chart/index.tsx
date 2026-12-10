@@ -45,6 +45,7 @@ import {
 } from './components/candle-chart'
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
+import { VWAP_COLOR } from './components/vwap-primitive'
 import { useCandles, usePriceSource } from './data/queries'
 import {
   barIndexAt,
@@ -84,6 +85,16 @@ import {
   type SetupSide,
   setupStats,
 } from './lib/setups'
+import {
+  computeVwap,
+  DEFAULT_VWAP_SETTINGS,
+  effectiveVwapPeriod,
+  VWAP_BANDS,
+  VWAP_PERIOD_LABEL,
+  VWAP_PERIODS,
+  type VwapSettings,
+  vwapPeriodsFor,
+} from './lib/vwap'
 
 /** Most of the window, but never squashed on short screens */
 const CHART_HEIGHT = 'h-[calc(100svh-16rem)] min-h-[480px]'
@@ -110,6 +121,25 @@ function loadPhaseSettings(): PhaseSettings {
     }
   } catch {
     return { show: true, params: DEFAULT_PHASE_PARAMS }
+  }
+}
+
+const VWAP_STORAGE_KEY = 'gold-chart.vwap'
+
+function loadVwapSettings(): VwapSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VWAP_STORAGE_KEY) ?? '{}')
+    return {
+      show: saved.show ?? DEFAULT_VWAP_SETTINGS.show,
+      period: VWAP_PERIODS.includes(saved.period)
+        ? saved.period
+        : DEFAULT_VWAP_SETTINGS.period,
+      bands: Array.isArray(saved.bands)
+        ? VWAP_BANDS.filter((b) => saved.bands.includes(b))
+        : DEFAULT_VWAP_SETTINGS.bands,
+    }
+  } catch {
+    return DEFAULT_VWAP_SETTINGS
   }
 }
 
@@ -199,13 +229,13 @@ const PARAM_FIELDS: {
 }[] = [
   {
     key: 'consMinBars',
-    label: 'Consolidation: จำนวนแท่งขั้นต่ำ',
+    label: 'พักตัว (Consolidation): จำนวนแท่งขั้นต่ำ',
     step: 1,
     min: 2,
   },
   {
     key: 'consMaxAtr',
-    label: 'Consolidation: กรอบไม่เกิน (× ATR)',
+    label: 'พักตัว (Consolidation): กรอบไม่เกิน (× ATR)',
     step: 0.1,
     min: 0.1,
   },
@@ -246,11 +276,13 @@ function Chip({
   active,
   onClick,
   title,
+  disabled,
   children,
 }: {
   active: boolean
   onClick: () => void
   title?: string
+  disabled?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -261,6 +293,7 @@ function Chip({
       aria-pressed={active}
       onClick={onClick}
       title={title}
+      disabled={disabled}
       className='h-8 px-3'
     >
       {children}
@@ -355,6 +388,14 @@ export function GoldChart() {
     })
   }
   const showSetups = setupSettings.show
+  const [vwapSettings, setVwapSettings] = useState(loadVwapSettings)
+  const updateVwapSettings = (next: Partial<VwapSettings>) => {
+    setVwapSettings((cur) => {
+      const merged = { ...cur, ...next }
+      localStorage.setItem(VWAP_STORAGE_KEY, JSON.stringify(merged))
+      return merged
+    })
+  }
   const [setupFilter, setSetupFilter] = useState<SetupSide[]>([])
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
@@ -379,6 +420,17 @@ export function GoldChart() {
   const phases = useMemo(
     () => detectPhases(candles.data ?? [], phaseSettings.params),
     [candles.data, phaseSettings.params]
+  )
+  const vwapPeriod = effectiveVwapPeriod(tf, vwapSettings.period)
+  const vwap = useMemo(
+    () =>
+      vwapSettings.show && vwapPeriod && candles.data?.length
+        ? {
+            points: computeVwap(candles.data, vwapPeriod),
+            bands: vwapSettings.bands,
+          }
+        : null,
+    [candles.data, vwapSettings.show, vwapSettings.bands, vwapPeriod]
   )
   const rows = useMemo(
     () => buildRows(candles.data ?? [], tf, point, mode, phases.bars),
@@ -836,6 +888,114 @@ export function GoldChart() {
                 </div>
                 <div className='flex items-center gap-2'>
                   <Switch
+                    id='show-vwap'
+                    checked={vwapSettings.show}
+                    disabled={!vwapPeriod}
+                    onCheckedChange={(v) => updateVwapSettings({ show: v })}
+                  />
+                  <Label
+                    htmlFor='show-vwap'
+                    className='text-sm font-normal'
+                    title={vwapPeriod ? undefined : 'ไม่มี VWAP บน MN1'}
+                  >
+                    VWAP
+                    {vwapSettings.show && vwapPeriod && (
+                      <span className='text-muted-foreground'>
+                        {' '}
+                        ({VWAP_PERIOD_LABEL[vwapPeriod]})
+                      </span>
+                    )}
+                  </Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        className='size-7'
+                        aria-label='ตั้งค่า VWAP'
+                      >
+                        <SlidersHorizontal className='size-4' />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align='end' className='w-80'>
+                      <div className='flex flex-col gap-3'>
+                        <div>
+                          <p className='text-sm font-medium'>ตั้งค่า VWAP</p>
+                          <p className='text-xs text-muted-foreground'>
+                            ราคา (H+L+C)/3 ถ่วงด้วย tick volume ของ MT5 ·
+                            เริ่มนับใหม่ตามวันที่ของโบรกเกอร์ · เส้น SD =
+                            ส่วนเบี่ยงเบนมาตรฐานถ่วง volume
+                          </p>
+                        </div>
+                        <div className='flex flex-col gap-1.5'>
+                          <span className='text-xs'>เริ่มนับใหม่ทุก</span>
+                          <div className='flex flex-wrap gap-1'>
+                            {VWAP_PERIODS.map((p) => (
+                              <Chip
+                                key={p}
+                                active={vwapPeriod === p}
+                                disabled={!vwapPeriodsFor(tf).includes(p)}
+                                onClick={() =>
+                                  updateVwapSettings({ period: p })
+                                }
+                              >
+                                {VWAP_PERIOD_LABEL[p]}
+                              </Chip>
+                            ))}
+                          </div>
+                          {vwapPeriod !== vwapSettings.period && (
+                            <span className='text-xs text-muted-foreground'>
+                              {VWAP_PERIOD_LABEL[vwapSettings.period]}{' '}
+                              ใช้ไม่ได้บน {tf} (1 แท่งยาวเท่าช่วงนั้น)
+                            </span>
+                          )}
+                        </div>
+                        <div className='flex flex-col gap-1.5'>
+                          <span className='text-xs'>
+                            เส้น Standard Deviation
+                          </span>
+                          <div className='flex flex-wrap gap-1'>
+                            {VWAP_BANDS.map((b) => (
+                              <Chip
+                                key={b}
+                                active={vwapSettings.bands.includes(b)}
+                                onClick={() =>
+                                  updateVwapSettings({
+                                    bands: vwapSettings.bands.includes(b)
+                                      ? vwapSettings.bands.filter(
+                                          (x) => x !== b
+                                        )
+                                      : VWAP_BANDS.filter(
+                                          (x) =>
+                                            x === b ||
+                                            vwapSettings.bands.includes(x)
+                                        ),
+                                  })
+                                }
+                              >
+                                ±{b} SD
+                              </Chip>
+                            ))}
+                          </div>
+                        </div>
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          onClick={() =>
+                            updateVwapSettings({
+                              period: DEFAULT_VWAP_SETTINGS.period,
+                              bands: DEFAULT_VWAP_SETTINGS.bands,
+                            })
+                          }
+                        >
+                          ค่าเริ่มต้น
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className='flex items-center gap-2'>
+                  <Switch
                     id='show-trades'
                     checked={showTrades}
                     onCheckedChange={setShowTrades}
@@ -905,6 +1065,7 @@ export function GoldChart() {
                 priceLines={setupLines}
                 phases={phases}
                 showPhases={showPhases}
+                vwap={vwap}
                 selectedIndex={selected}
                 scrollTo={scrollTo}
                 onSelect={onChartSelect}
@@ -926,6 +1087,27 @@ export function GoldChart() {
                   </Tooltip>
                 ))}
                 <span>· เส้นประ = Equilibrium ของกรอบ</span>
+              </div>
+            )}
+            {vwap && vwapPeriod && (
+              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+                <span className='flex items-center gap-1.5'>
+                  <span
+                    className='inline-block h-0.5 w-4 rounded'
+                    style={{ background: VWAP_COLOR }}
+                  />
+                  VWAP {VWAP_PERIOD_LABEL[vwapPeriod]}
+                  {(() => {
+                    const last = vwap.points[vwap.points.length - 1]
+                    return last ? ` ${last.vwap.toFixed(digits)}` : ''
+                  })()}
+                </span>
+                {vwap.bands.length > 0 && (
+                  <span>
+                    เส้นเทา = {vwap.bands.map((b) => `±${b}`).join(', ')} SD
+                    {vwap.bands.includes(1) && ' · พื้นจาง = ช่วง ±1 SD'}
+                  </span>
+                )}
               </div>
             )}
             {showSetups && activeSetup && (

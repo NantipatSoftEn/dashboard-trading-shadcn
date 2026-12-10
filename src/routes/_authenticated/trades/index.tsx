@@ -28,6 +28,12 @@ const tradesSearchSchema = z.object({
     .array(z.enum(['closed', 'partial', 'open']))
     .optional()
     .catch([]),
+  /** Pips filter 'win|loss|any:N', e.g. 'loss:1500' */
+  pips: z
+    .string()
+    .regex(/^(win|loss|any):\d+(\.\d+)?$/)
+    .optional()
+    .catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/trades/')({

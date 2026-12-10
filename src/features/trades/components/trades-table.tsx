@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/table'
 import { DataTablePagination, DataTableToolbar } from '@/components/data-table'
 import { type Position, type TradingAccount } from '../data/types'
+import { PipsFilter } from './pips-filter'
 import {
   sideOptions,
   statusOptions,
@@ -67,6 +68,7 @@ export function TradesTable({ data, account, tabs, empty }: TradesTableProps) {
       { columnId: 'symbol', searchKey: 'symbol', type: 'array' },
       { columnId: 'side', searchKey: 'side', type: 'array' },
       { columnId: 'status', searchKey: 'status', type: 'array' },
+      { columnId: 'pips', searchKey: 'pips', type: 'string' },
     ],
   })
 
@@ -129,7 +131,9 @@ export function TradesTable({ data, account, tabs, empty }: TradesTableProps) {
           { columnId: 'side', title: 'ฝั่ง', options: sideOptions },
           { columnId: 'status', title: 'สถานะ', options: statusOptions },
         ]}
-      />
+      >
+        <PipsFilter column={table.getColumn('pips')!} />
+      </DataTableToolbar>
       <div className='overflow-x-auto rounded-md border'>
         <Table className='min-w-4xl'>
           <TableHeader>

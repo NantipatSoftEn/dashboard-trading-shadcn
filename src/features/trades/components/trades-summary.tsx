@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/popover'
 import { type Position, type TradingAccount } from '../data/types'
 import { formatCurrency, formatLots, profitClass } from '../lib/format'
+import { averageProfitPerPeriod, type PeriodKind } from '../lib/periods'
 import { pipWinLevels } from '../lib/pips'
 import { computeTradeStats } from '../lib/stats'
 
@@ -19,6 +20,12 @@ type TradesSummaryProps = {
   scope?: string
 }
 
+const PERIOD_LABEL: Record<PeriodKind, { title: string; unit: string }> = {
+  day: { title: 'ต่อวัน', unit: 'วัน' },
+  week: { title: 'ต่อสัปดาห์', unit: 'สัปดาห์' },
+  month: { title: 'ต่อเดือน', unit: 'เดือน' },
+}
+
 const ratio = (v: number | null) => (v === null ? '—' : v.toFixed(2))
 
 export function TradesSummary({
@@ -28,6 +35,7 @@ export function TradesSummary({
 }: TradesSummaryProps) {
   const s = computeTradeStats(positions)
   const pipLevels = pipWinLevels(positions)
+  const perPeriod = averageProfitPerPeriod(positions)
   const money = (v: number | null) => formatCurrency(v, account.currency)
 
   return (
@@ -108,6 +116,60 @@ export function TradesSummary({
           info='กำไรรวมของไม้ที่ชนะ ÷ ขาดทุนรวมของไม้ที่แพ้ มากกว่า 1 คือระบบทำกำไร'
           value={ratio(s.profitFactor)}
         />
+        <div className='col-span-full space-y-2 pt-1'>
+          <div className='flex items-center gap-1 text-sm font-medium'>
+            กำไรเฉลี่ย
+            <Popover>
+              <PopoverTrigger
+                className='rounded-full text-muted-foreground hover:text-foreground'
+                aria-label='กำไรเฉลี่ยคืออะไร'
+              >
+                <Info className='size-4' />
+              </PopoverTrigger>
+              <PopoverContent className='w-64 text-sm'>
+                กำไรสุทธิของไม้ที่ปิดแล้ว ÷ จำนวนวัน สัปดาห์
+                หรือเดือนที่มีไม้ปิด (ช่วงที่ไม่ได้เทรดไม่นับ)
+                วันตามเวลาไทยที่ปิดไม้ เหมือนปฏิทิน สัปดาห์เริ่มวันจันทร์
+                ตามตัวกรองที่เลือกอยู่
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
+            {perPeriod.map((p) => (
+              <div
+                key={p.kind}
+                className='flex flex-col items-center justify-center gap-1 rounded-lg bg-muted/60 px-2 py-3 text-center'
+              >
+                <div className='text-xs text-muted-foreground sm:text-sm'>
+                  {PERIOD_LABEL[p.kind].title}
+                </div>
+                <div
+                  className={cn(
+                    'text-lg font-bold tabular-nums',
+                    profitClass(p.average)
+                  )}
+                >
+                  {money(p.average)}
+                </div>
+                <div className='text-xs text-muted-foreground tabular-nums'>
+                  {p.periods
+                    ? `จาก ${p.periods.toLocaleString()} ${PERIOD_LABEL[p.kind].unit} · กำไร ${p.green.toLocaleString()} ${PERIOD_LABEL[p.kind].unit}`
+                    : 'ยังไม่มีไม้ปิด'}
+                </div>
+                {p.periods > 0 && (
+                  <div className='text-xs text-muted-foreground tabular-nums'>
+                    ดีสุด{' '}
+                    <span className={profitClass(p.best)}>{money(p.best)}</span>{' '}
+                    · แย่สุด{' '}
+                    <span className={profitClass(p.worst)}>
+                      {money(p.worst)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
         <div className='col-span-full space-y-2 pt-1'>
           <div className='flex items-center gap-1 text-sm font-medium'>
             ไม้ชนะตาม pip

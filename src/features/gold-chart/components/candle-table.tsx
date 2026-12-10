@@ -41,6 +41,8 @@ type CandleTableProps = {
   onRowClick: (index: number) => void
   /** 8-rule setups by entry bar; the column shows when given */
   setupAt?: Map<number, Setup>
+  /** Shows the "เกิน SD" column */
+  showSd?: boolean
 }
 
 const pts = (v: number) => v.toFixed(0)
@@ -105,6 +107,7 @@ export function CandleTable({
   selectedIndex,
   onRowClick,
   setupAt,
+  showSd,
 }: CandleTableProps) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
@@ -153,6 +156,18 @@ export function CandleTable({
                 </TableHead>
               )}
               <TableHead>Phase</TableHead>
+              {showSd && (
+                <TableHead>
+                  <Tooltip>
+                    <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
+                      เกิน SD
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      High ทะลุ +3 SD หรือ Low ทะลุ −3 SD ของค่าเฉลี่ยในแท่งนั้น
+                    </TooltipContent>
+                  </Tooltip>
+                </TableHead>
+              )}
               <TableHead>Session</TableHead>
               <TableHead>รูปแบบ</TableHead>
             </TableRow>
@@ -161,7 +176,7 @@ export function CandleTable({
             {shown.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={setupAt ? 16 : 15}
+                  colSpan={15 + (setupAt ? 1 : 0) + (showSd ? 1 : 0)}
                   className='h-24 text-center text-muted-foreground'
                 >
                   ไม่มีแท่งที่ตรงกับตัวกรอง
@@ -268,6 +283,20 @@ export function CandleTable({
                         </span>
                       )}
                     </TableCell>
+                    {showSd && (
+                      <TableCell>
+                        {r.sdExtreme === 1 && (
+                          <span className='rounded border border-orange-600/50 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-orange-700 dark:text-orange-400'>
+                            +3 SD ▲
+                          </span>
+                        )}
+                        {r.sdExtreme === -1 && (
+                          <span className='rounded border border-orange-600/50 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-orange-700 dark:text-orange-400'>
+                            −3 SD ▼
+                          </span>
+                        )}
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className='flex gap-1'>
                         {r.sessions.map((s) => (

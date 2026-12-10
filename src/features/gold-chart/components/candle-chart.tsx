@@ -5,6 +5,7 @@ import {
   createChart,
   createSeriesMarkers,
   CrosshairMode,
+  LineSeries,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -18,13 +19,30 @@ import { cn } from '@/lib/utils'
 import { useTheme } from '@/context/theme-provider'
 import { type CandleRow, isIntraday, type Timeframe } from '../lib/candles'
 import { type PhaseResult } from '../lib/phases'
+import { SD_BANDS, type SdBand, type SdPoint } from '../lib/sd-bands'
 import { type VwapBand, type VwapPoint } from '../lib/vwap'
 import { PhasePrimitive } from './phase-primitive'
+import { RoundPrimitive } from './round-primitive'
 import { VwapPrimitive } from './vwap-primitive'
 
 const UP = '#16a34a'
 const DOWN = '#dc2626'
 const INITIAL_BARS = 150
+export const SD_COLOR = '#ea580c'
+/** Band lines fade as they get further from the mean */
+const SD_ALPHA: Record<SdBand, number> = { 1: 0.55, 2: 0.75, 3: 1 }
+
+function rgba(hex: string, alpha: number) {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
+
+/** Line series keys of the SD overlay: the mean and ±k lines */
+type SdLineKey = 'mean' | `${'+' | '-'}${SdBand}`
+const SD_LINE_KEYS: SdLineKey[] = [
+  'mean',
+  ...SD_BANDS.flatMap((k) => [`+${k}`, `-${k}`] as SdLineKey[]),
+]
 
 export type ChartMarker = SeriesMarker<Time>
 
@@ -50,6 +68,12 @@ type CandleChartProps = {
   showPhases: boolean
   /** VWAP per bar and the ±SD bands to draw (null = hidden) */
   vwap: { points: VwapPoint[]; bands: VwapBand[] } | null
+  /** Moving average ± SD lines (null = hidden) */
+  sd: { points: (SdPoint | null)[]; bands: SdBand[]; length: number } | null
+  /** Round-number step in dollars (null = hidden) */
+  roundStep: number | null
+  /** The step actually drawn, which widens when zoomed far out */
+  onRoundStep?: (step: number) => void
   selectedIndex: number | null
   /** Set when the table asked to show a bar, so the chart scrolls to it */
   scrollTo: { index: number; nonce: number } | null
@@ -71,6 +95,9 @@ export function CandleChart({
   phases,
   showPhases,
   vwap,
+  sd,
+  roundStep,
+  onRoundStep,
   selectedIndex,
   scrollTo,
   onSelect,
@@ -85,6 +112,8 @@ export function CandleChart({
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const phasesRef = useRef<PhasePrimitive | null>(null)
   const vwapRef = useRef<VwapPrimitive | null>(null)
+  const roundRef = useRef<RoundPrimitive | null>(null)
+  const sdRef = useRef<Map<SdLineKey, ISeriesApi<'Line'>> | null>(null)
   const shownKey = useRef<string | null>(null)
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
   useEffect(() => {
@@ -116,6 +145,27 @@ export function CandleChart({
     const vwapPrimitive = new VwapPrimitive()
     series.attachPrimitive(vwapPrimitive)
     vwapRef.current = vwapPrimitive
+    const roundPrimitive = new RoundPrimitive()
+    series.attachPrimitive(roundPrimitive)
+    roundRef.current = roundPrimitive
+    sdRef.current = new Map(
+      SD_LINE_KEYS.map((key) => {
+        const k = key === 'mean' ? 0 : (Number(key.slice(1)) as SdBand)
+        return [
+          key,
+          chart.addSeries(LineSeries, {
+            color: k ? rgba(SD_COLOR, SD_ALPHA[k]) : rgba(SD_COLOR, 0.5),
+            lineWidth: k === 3 ? 2 : 1,
+            lineStyle: k === 0 ? LineStyle.Dotted : LineStyle.Solid,
+            title: key === 'mean' ? 'MA' : `${key}SD`,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            crosshairMarkerVisible: false,
+            visible: false,
+          }),
+        ]
+      })
+    )
 
     chart.subscribeClick((p) => {
       if (p.logical === undefined || p.logical === null) return
@@ -136,6 +186,8 @@ export function CandleChart({
       markersRef.current = null
       phasesRef.current = null
       vwapRef.current = null
+      roundRef.current = null
+      sdRef.current = null
     }
   }, [])
 
@@ -158,9 +210,14 @@ export function CandleChart({
     chartRef.current?.applyOptions({
       timeScale: { timeVisible: isIntraday(tf), secondsVisible: false },
     })
-    seriesRef.current?.applyOptions({
-      priceFormat: { type: 'price', precision: digits, minMove: point },
-    })
+    const priceFormat = {
+      type: 'price' as const,
+      precision: digits,
+      minMove: point,
+    }
+    seriesRef.current?.applyOptions({ priceFormat })
+    for (const line of sdRef.current?.values() ?? [])
+      line.applyOptions({ priceFormat })
   }, [tf, digits, point])
 
   // Data; zoom to the latest bars when the symbol or timeframe changes
@@ -196,6 +253,41 @@ export function CandleChart({
   useEffect(() => {
     vwapRef.current?.setData(vwap?.points ?? [], vwap?.bands ?? [], !!vwap)
   }, [vwap])
+
+  // Moving average ± SD: one line series per line so each has its axis label
+  useEffect(() => {
+    const lines = sdRef.current
+    if (!lines) return
+    for (const key of SD_LINE_KEYS) {
+      const line = lines.get(key)!
+      const k = key === 'mean' ? 0 : Number(key.slice(1))
+      const sign = key.startsWith('-') ? -1 : 1
+      const on = !!sd && (k === 0 || sd.bands.includes(k as SdBand))
+      if (!on || !sd) {
+        line.applyOptions({ visible: false })
+        line.setData([])
+        continue
+      }
+      line.applyOptions({
+        visible: true,
+        title: k === 0 ? `MA${sd.length}` : `${key}SD`,
+      })
+      line.setData(
+        rows.map((r, i) => {
+          const p = sd.points[i]
+          const time = r.display as UTCTimestamp
+          return p ? { time, value: p.mean + sign * k * p.sd } : { time }
+        })
+      )
+    }
+  }, [sd, rows])
+
+  useEffect(() => {
+    const prim = roundRef.current
+    if (!prim) return
+    prim.onStepChange = onRoundStep ?? null
+    prim.setOptions(roundStep !== null, roundStep ?? 50, digits)
+  }, [roundStep, digits, onRoundStep])
 
   // Trade arrows plus a marker on the selected bar
   useEffect(() => {

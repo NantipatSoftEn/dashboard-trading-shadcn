@@ -146,9 +146,23 @@ describe('rows, filters and output', () => {
     ).toHaveLength(2)
     expect(buildRows(candles, 'H1', 0.01, 'thai')[0].phase).toBeNull()
     const lines = toCsv(rows, 2, 'thai').split('\n')
-    expect(lines[0].endsWith(',patterns,phase')).toBe(true)
-    expect(lines[2].endsWith(',expansion_up')).toBe(true)
-    expect(lines[3].endsWith(',retracement_down')).toBe(true)
+    expect(lines[0].endsWith(',patterns,phase,sd_extreme')).toBe(true)
+    expect(lines[2].endsWith(',expansion_up,')).toBe(true)
+    expect(lines[3].endsWith(',retracement_down,')).toBe(true)
+  })
+
+  it('filters by bars past ±3 SD and writes them to CSV', () => {
+    const base = { sessions: [], patterns: [], directions: [] }
+    const rows = buildRows(candles, 'H1', 0.01, 'thai', undefined, [0, 1, -1])
+    expect(rows[0].sdExtreme).toBe(0)
+    expect(
+      filterRows(rows, { ...base, sdExtremes: [1] }).map((r) => r.index)
+    ).toEqual([1])
+    expect(filterRows(rows, { ...base, sdExtremes: [1, -1] })).toHaveLength(2)
+    expect(filterRows(rows, { ...base, sdExtremes: [] })).toHaveLength(3)
+    const lines = toCsv(rows, 2, 'thai').split('\n')
+    expect(lines[2].endsWith(',+3')).toBe(true)
+    expect(lines[3].endsWith(',-3')).toBe(true)
   })
 
   it('writes CSV with a header row', () => {

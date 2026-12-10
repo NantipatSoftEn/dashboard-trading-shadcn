@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Download,
   Info,
+  Maximize2,
+  Minimize2,
   Settings2,
   SlidersHorizontal,
   X,
@@ -69,6 +71,9 @@ import {
   type PhaseParams,
   PHASES,
 } from './lib/phases'
+
+/** Most of the window, but never squashed on short screens */
+const CHART_HEIGHT = 'h-[calc(100svh-16rem)] min-h-[480px]'
 
 const route = getRouteApi('/_authenticated/gold-chart/')
 
@@ -217,6 +222,30 @@ export function GoldChart() {
 
   const [mode, setMode] = useState<TimeMode>('thai')
   const [showTrades, setShowTrades] = useState(false)
+  const [full, setFull] = useState(false)
+  const toggleFull = () => {
+    if (full) {
+      setFull(false)
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    } else {
+      setFull(true)
+      // Browser full screen where allowed; the chart fills the window either way
+      document.documentElement.requestFullscreen?.().catch(() => {})
+    }
+  }
+  useEffect(() => {
+    if (!full) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false)
+    const onChange = () => !document.fullscreenElement && setFull(false)
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('fullscreenchange', onChange)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('fullscreenchange', onChange)
+      document.body.style.overflow = ''
+    }
+  }, [full])
   const [phaseSettings, setPhaseSettings] = useState(loadPhaseSettings)
   const updatePhaseSettings = (next: Partial<PhaseSettings>) => {
     setPhaseSettings((cur) => {
@@ -366,7 +395,7 @@ export function GoldChart() {
         <ProfileDropdown />
       </Header>
 
-      <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
+      <Main fluid className='flex flex-1 flex-col gap-4 sm:gap-6'>
         <div className='flex flex-wrap items-end justify-between gap-3'>
           <div>
             <h2 className='text-2xl font-bold tracking-tight'>
@@ -426,8 +455,15 @@ export function GoldChart() {
           </Alert>
         )}
 
-        <Card className='gap-3 py-4'>
-          <CardContent className='flex flex-col gap-3 px-4'>
+        <Card
+          className={cn(
+            'gap-3 py-4',
+            full && 'fixed inset-0 z-50 rounded-none border-0 py-3'
+          )}
+        >
+          <CardContent
+            className={cn('flex flex-col gap-3 px-4', full && 'min-h-0 flex-1')}
+          >
             <div className='flex flex-wrap items-center justify-between gap-3'>
               <div className='flex flex-wrap gap-1'>
                 {TIMEFRAMES.map((t) => (
@@ -546,10 +582,26 @@ export function GoldChart() {
                     เวลา server
                   </Chip>
                 </div>
+                <Button
+                  variant='outline'
+                  size='sm'
+                  className='h-8'
+                  onClick={toggleFull}
+                  title={full ? 'ออกจากเต็มจอ (Esc)' : 'แสดงกราฟเต็มจอ'}
+                >
+                  {full ? (
+                    <Minimize2 className='size-4' />
+                  ) : (
+                    <Maximize2 className='size-4' />
+                  )}
+                  {full ? 'ย่อ' : 'เต็มจอ'}
+                </Button>
               </div>
             </div>
             {candles.isLoading ? (
-              <Skeleton className='h-[440px] w-full sm:h-[500px]' />
+              <Skeleton
+                className={cn('w-full', full ? 'min-h-0 flex-1' : CHART_HEIGHT)}
+              />
             ) : candles.isError ? (
               <Alert variant='destructive'>
                 <AlertTriangle className='size-4' />
@@ -572,6 +624,7 @@ export function GoldChart() {
                 scrollTo={scrollTo}
                 onSelect={onChartSelect}
                 onVisibleRange={onVisibleRange}
+                className={full ? 'min-h-0 flex-1' : CHART_HEIGHT}
               />
             )}
             {showPhases && (

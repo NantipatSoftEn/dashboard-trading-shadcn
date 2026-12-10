@@ -23,6 +23,7 @@ import {
   Newspaper,
   Coins,
   ListChecks,
+  Calculator,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -45,6 +46,11 @@ export const sidebarData: SidebarData = {
           title: 'กราฟทองคำ',
           url: '/gold-chart',
           icon: Coins,
+        },
+        {
+          title: 'คำนวณ Lot',
+          url: '/lot-calculator',
+          icon: Calculator,
         },
         {
           title: 'กฎ 8 ข้อ',

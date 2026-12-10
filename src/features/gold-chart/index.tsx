@@ -38,7 +38,11 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { useSelectedAccount } from '@/features/accounts/data/selected-account'
 import { accountLabel, timeAgo } from '@/features/accounts/lib/account'
 import { describeTradingError } from '@/features/trades/data/queries'
-import { CandleChart, type ChartMarker } from './components/candle-chart'
+import {
+  CandleChart,
+  type ChartMarker,
+  type ChartPriceLine,
+} from './components/candle-chart'
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { useCandles, usePriceSource } from './data/queries'
@@ -71,6 +75,15 @@ import {
   type PhaseParams,
   PHASES,
 } from './lib/phases'
+import {
+  DEFAULT_SETUP_PARAMS,
+  detectSetups,
+  type Setup,
+  SETUP_STEPS,
+  type SetupParams,
+  type SetupSide,
+  setupStats,
+} from './lib/setups'
 
 /** Most of the window, but never squashed on short screens */
 const CHART_HEIGHT = 'h-[calc(100svh-16rem)] min-h-[480px]'
@@ -98,6 +111,84 @@ function loadPhaseSettings(): PhaseSettings {
   } catch {
     return { show: true, params: DEFAULT_PHASE_PARAMS }
   }
+}
+
+const SETUP_STORAGE_KEY = 'gold-chart.setups'
+
+type SetupSettings = { show: boolean; params: SetupParams }
+
+function loadSetupSettings(): SetupSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETUP_STORAGE_KEY) ?? '{}')
+    return {
+      show: saved.show ?? true,
+      params: { ...DEFAULT_SETUP_PARAMS, ...saved.params },
+    }
+  } catch {
+    return { show: true, params: DEFAULT_SETUP_PARAMS }
+  }
+}
+
+const SETUP_FIELDS: {
+  key: keyof SetupParams
+  label: string
+  step: number
+  min: number
+}[] = [
+  { key: 'swing', label: 'Swing: แท่งซ้าย/ขวา', step: 1, min: 1 },
+  {
+    key: 'tolAtr',
+    label: 'นับว่าเลยเส้นเมื่อเกิน (× ATR)',
+    step: 0.05,
+    min: 0,
+  },
+  {
+    key: 'touchAtr',
+    label: 'ข้อ 8: ย่อแตะเส้นภายใน (× ATR)',
+    step: 0.1,
+    min: 0,
+  },
+  { key: 'maxBars', label: 'ข้อ 1–8 ต้องจบใน (แท่ง)', step: 1, min: 8 },
+  { key: 'bufferPts', label: 'เผื่อ spread SL/TP (จุด)', step: 10, min: 0 },
+]
+
+const BUY_COLOR = '#2563eb'
+const SELL_COLOR = '#db2777'
+
+const OUTCOME_LABEL = { tp: 'ถึง TP', sl: 'โดน SL', open: 'ยังไม่จบ' } as const
+
+/** Step numbers 1–7 of a setup as chart markers; steps on one bar share one label. */
+function stepMarkers(s: Setup, rows: { display: number }[]): ChartMarker[] {
+  const byBar = new Map<number, number[]>()
+  s.steps.slice(0, 7).forEach((idx, k) => {
+    byBar.set(idx, [...(byBar.get(idx) ?? []), k + 1])
+  })
+  const buy = s.side === 'buy'
+  const list: ChartMarker[] = [...byBar].flatMap(([idx, nums]) =>
+    rows[idx]
+      ? [
+          {
+            time: rows[idx].display as UTCTimestamp,
+            position: buy ? 'belowBar' : 'aboveBar',
+            shape: 'circle',
+            size: 0.4,
+            color: '#f59e0b',
+            text: nums.join(','),
+          } satisfies ChartMarker,
+        ]
+      : []
+  )
+  if (rows[s.refIdx]) {
+    list.push({
+      time: rows[s.refIdx].display as UTCTimestamp,
+      position: buy ? 'belowBar' : 'aboveBar',
+      shape: 'square',
+      size: 0.4,
+      color: '#a1a1aa',
+      text: 'อ้างอิง',
+    })
+  }
+  return list
 }
 
 const PARAM_FIELDS: {
@@ -255,6 +346,16 @@ export function GoldChart() {
     })
   }
   const showPhases = phaseSettings.show
+  const [setupSettings, setSetupSettings] = useState(loadSetupSettings)
+  const updateSetupSettings = (next: Partial<SetupSettings>) => {
+    setSetupSettings((cur) => {
+      const merged = { ...cur, ...next }
+      localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify(merged))
+      return merged
+    })
+  }
+  const showSetups = setupSettings.show
+  const [setupFilter, setSetupFilter] = useState<SetupSide[]>([])
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
   const [visible, setVisible] = useState<[number, number] | null>(null)
@@ -284,8 +385,21 @@ export function GoldChart() {
     [candles.data, tf, point, mode, phases]
   )
 
+  const setups = useMemo(
+    () =>
+      showSetups
+        ? detectSetups(candles.data ?? [], point, setupSettings.params)
+        : [],
+    [candles.data, point, setupSettings.params, showSetups]
+  )
+  /** Setup by its entry bar (step 8) */
+  const setupAt = useMemo(
+    () => new Map(setups.map((s) => [s.steps[7], s])),
+    [setups]
+  )
+
   // Newest first, as a table of history usually reads
-  const filtered = useMemo(
+  const matched = useMemo(
     () =>
       filterRows(rows, {
         ...filters,
@@ -294,7 +408,41 @@ export function GoldChart() {
       }).reverse(),
     [rows, filters, follow, visible, tf]
   )
+  const filtered = useMemo(
+    () =>
+      setupFilter.length
+        ? matched.filter((r) => {
+            const s = setupAt.get(r.index)
+            return !!s && setupFilter.includes(s.side)
+          })
+        : matched,
+    [matched, setupFilter, setupAt]
+  )
   const summary = useMemo(() => summarize(filtered), [filtered])
+  /** Backtest of the setups whose entry bar passes the filters */
+  const setupSummary = useMemo(() => {
+    const shown = filtered.flatMap((r) => {
+      const s = setupAt.get(r.index)
+      return s ? [s] : []
+    })
+    return {
+      all: setupStats(shown),
+      buy: setupStats(shown.filter((s) => s.side === 'buy')),
+      sell: setupStats(shown.filter((s) => s.side === 'sell')),
+    }
+  }, [filtered, setupAt])
+
+  // The setup drawn in full: the one the selected bar belongs to, else the newest
+  const activeSetup = useMemo<Setup | null>(() => {
+    if (!setups.length) return null
+    if (selected !== null) {
+      const hit = [...setups]
+        .reverse()
+        .find((s) => s.refIdx <= selected && selected <= s.steps[7])
+      if (hit) return hit
+    }
+    return setups[setups.length - 1]
+  }, [setups, selected])
 
   // The chart reports its visible bars while panning; settle before filtering
   const visibleTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -360,8 +508,51 @@ export function GoldChart() {
 
   const tradeCount = markers.filter((m) => m.shape !== 'circle').length
 
+  const setupMarkers = useMemo<ChartMarker[]>(() => {
+    if (!showSetups) return []
+    const list: ChartMarker[] = []
+    for (const s of setups) {
+      const r = rows[s.steps[7]]
+      if (!r) continue
+      const buy = s.side === 'buy'
+      list.push({
+        time: r.display as UTCTimestamp,
+        position: buy ? 'belowBar' : 'aboveBar',
+        shape: buy ? 'arrowUp' : 'arrowDown',
+        color: buy ? BUY_COLOR : SELL_COLOR,
+        text: `${buy ? 'Buy' : 'Sell'} 8${s.outcome === 'tp' ? ' ✓' : s.outcome === 'sl' ? ' ✗' : ''}`,
+      })
+    }
+    if (activeSetup) list.push(...stepMarkers(activeSetup, rows))
+    return list
+  }, [showSetups, setups, rows, activeSetup])
+  const allMarkers = useMemo(
+    () => [...markers, ...setupMarkers],
+    [markers, setupMarkers]
+  )
+  const setupLines = useMemo<ChartPriceLine[]>(() => {
+    if (!showSetups || !activeSetup) return []
+    const s = activeSetup
+    const buy = s.side === 'buy'
+    return [
+      {
+        price: s.level,
+        color: '#f59e0b',
+        title: buy ? 'S รับ' : 'R ต้าน',
+        dashed: true,
+      },
+      {
+        price: s.entry,
+        color: buy ? BUY_COLOR : SELL_COLOR,
+        title: buy ? 'Buy' : 'Sell',
+      },
+      { price: s.sl, color: '#dc2626', title: 'SL', dashed: true },
+      { price: s.tp, color: '#16a34a', title: 'TP', dashed: true },
+    ]
+  }, [showSetups, activeSetup])
+
   const downloadCsv = () => {
-    const csv = toCsv([...filtered].reverse(), digits, mode)
+    const csv = toCsv([...filtered].reverse(), digits, mode, setupAt)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -380,6 +571,7 @@ export function GoldChart() {
     filters.patterns.length > 0 ||
     filters.directions.length > 0 ||
     (filters.phases?.length ?? 0) > 0 ||
+    setupFilter.length > 0 ||
     (isIntraday(tf) && filters.sessions.length > 0)
 
   const noData =
@@ -552,6 +744,92 @@ export function GoldChart() {
                 </div>
                 <div className='flex items-center gap-2'>
                   <Switch
+                    id='show-setups'
+                    checked={showSetups}
+                    onCheckedChange={(v) => {
+                      updateSetupSettings({ show: v })
+                      if (!v) setSetupFilter([])
+                    }}
+                  />
+                  <Label htmlFor='show-setups' className='text-sm font-normal'>
+                    กฎ 8 ข้อ
+                    {showSetups && (
+                      <span className='text-muted-foreground'>
+                        {' '}
+                        ({setups.length} สัญญาณ)
+                      </span>
+                    )}
+                  </Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        className='size-7'
+                        aria-label='ตั้งค่ากฎ 8 ข้อ'
+                      >
+                        <SlidersHorizontal className='size-4' />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align='end' className='w-80'>
+                      <div className='flex flex-col gap-3'>
+                        <div>
+                          <p className='text-sm font-medium'>
+                            ตั้งค่ากฎ 8 ข้อ Entry Buy/Sell
+                          </p>
+                          <p className='text-xs text-muted-foreground'>
+                            ATR(14) ของแต่ละ TF · เข้าที่ราคาปิดแท่งข้อ 8 · SL
+                            ใต้ไส้แท่งข้อ 8 · TP ก่อนถึงเส้นต้านถัดไป
+                          </p>
+                        </div>
+                        {SETUP_FIELDS.map((f) => (
+                          <div
+                            key={f.key}
+                            className='flex items-center justify-between gap-3'
+                          >
+                            <Label
+                              htmlFor={`setup-${f.key}`}
+                              className='text-xs font-normal'
+                            >
+                              {f.label}
+                            </Label>
+                            <Input
+                              id={`setup-${f.key}`}
+                              type='number'
+                              className='h-8 w-20'
+                              step={f.step}
+                              min={f.min}
+                              value={setupSettings.params[f.key]}
+                              onChange={(e) => {
+                                const v = Number(e.target.value)
+                                if (!Number.isFinite(v) || v < f.min) return
+                                updateSetupSettings({
+                                  params: {
+                                    ...setupSettings.params,
+                                    [f.key]: v,
+                                  },
+                                })
+                              }}
+                            />
+                          </div>
+                        ))}
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          onClick={() =>
+                            updateSetupSettings({
+                              params: DEFAULT_SETUP_PARAMS,
+                            })
+                          }
+                        >
+                          ค่าเริ่มต้น
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className='flex items-center gap-2'>
+                  <Switch
                     id='show-trades'
                     checked={showTrades}
                     onCheckedChange={setShowTrades}
@@ -617,7 +895,8 @@ export function GoldChart() {
                 digits={digits}
                 point={point}
                 viewKey={`${symbol}-${tf}`}
-                markers={markers}
+                markers={allMarkers}
+                priceLines={setupLines}
                 phases={phases}
                 showPhases={showPhases}
                 selectedIndex={selected}
@@ -641,6 +920,33 @@ export function GoldChart() {
                   </Tooltip>
                 ))}
                 <span>· เส้นประ = Equilibrium ของกรอบ</span>
+              </div>
+            )}
+            {showSetups && activeSetup && (
+              <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+                <span
+                  className='font-medium'
+                  style={{
+                    color: activeSetup.side === 'buy' ? BUY_COLOR : SELL_COLOR,
+                  }}
+                >
+                  {activeSetup.side === 'buy' ? 'Buy' : 'Sell'} ที่{' '}
+                  {activeSetup.entry.toFixed(digits)}
+                </span>
+                <span>
+                  SL {activeSetup.sl.toFixed(digits)} · TP{' '}
+                  {activeSetup.tp.toFixed(digits)} ·{' '}
+                  {OUTCOME_LABEL[activeSetup.outcome]} (
+                  {activeSetup.points >= 0 ? '+' : ''}
+                  {activeSetup.points.toFixed(0)} จุด)
+                </span>
+                <span>
+                  ·{' '}
+                  {SETUP_STEPS.slice(0, 7)
+                    .map((st, k) => `${k + 1} ${st[activeSetup.side]}`)
+                    .join(' · ')}
+                </span>
+                <span>· กดแท่งในช่วงสัญญาณอื่นเพื่อดูเลข 1–7 ของมัน</span>
               </div>
             )}
             <p className='text-xs text-muted-foreground'>
@@ -781,6 +1087,32 @@ export function GoldChart() {
               </Tooltip>
             ))}
           </div>
+          {showSetups && (
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='w-20 text-sm text-muted-foreground'>
+                กฎ 8 ข้อ
+              </span>
+              {(['buy', 'sell'] as SetupSide[]).map((side) => (
+                <Chip
+                  key={side}
+                  active={setupFilter.includes(side)}
+                  onClick={() => {
+                    setSetupFilter((f) => toggle(f, side))
+                    setPage(0)
+                  }}
+                  title='เฉพาะแท่งที่ครบ 8 ข้อ (แท่งเข้าออเดอร์)'
+                >
+                  <span
+                    className='size-2 rounded-full'
+                    style={{
+                      backgroundColor: side === 'buy' ? BUY_COLOR : SELL_COLOR,
+                    }}
+                  />
+                  {side === 'buy' ? 'Buy ครบ 8 ข้อ' : 'Sell ครบ 8 ข้อ'}
+                </Chip>
+              ))}
+            </div>
+          )}
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <p className='text-xs text-muted-foreground'>
               หลายตัวเลือกในแถวเดียวกัน = ตรงข้อใดข้อหนึ่ง
@@ -792,6 +1124,7 @@ export function GoldChart() {
                   size='sm'
                   onClick={() => {
                     setFilters(EMPTY_FILTERS)
+                    setSetupFilter([])
                     setPage(0)
                   }}
                 >
@@ -848,8 +1181,44 @@ export function GoldChart() {
           />
         </div>
 
+        {showSetups && (
+          <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6'>
+            <Stat
+              label='สัญญาณกฎ 8 ข้อ'
+              value={`${setupSummary.all.count} (B ${setupSummary.buy.count} / S ${setupSummary.sell.count})`}
+              tip='จำนวนแท่งเข้าออเดอร์ (ข้อ 8) ที่ตรงกับตัวกรองด้านบน'
+            />
+            <Stat
+              label='ถึง TP ก่อน SL'
+              value={fmt(setupSummary.all.winPct, 1, '%')}
+              tip={`เฉพาะสัญญาณที่จบแล้ว · Buy ${fmt(setupSummary.buy.winPct, 1, '%')} · Sell ${fmt(setupSummary.sell.winPct, 1, '%')} · แท่งที่แตะทั้ง SL และ TP นับเป็น SL`}
+            />
+            <Stat
+              label='TP / SL / ยังไม่จบ'
+              value={`${setupSummary.all.tp} / ${setupSummary.all.sl} / ${setupSummary.all.open}`}
+              tip='ยังไม่จบ = ราคายังไม่แตะ SL หรือ TP'
+            />
+            <Stat
+              label='กำไรเฉลี่ยต่อไม้'
+              value={fmt(setupSummary.all.avgWin, 0, ' จุด')}
+              tip='ระยะจากจุดเข้าถึง TP เฉลี่ย (points)'
+            />
+            <Stat
+              label='ขาดทุนเฉลี่ยต่อไม้'
+              value={fmt(setupSummary.all.avgLoss, 0, ' จุด')}
+              tip='ระยะจากจุดเข้าถึง SL เฉลี่ย (points)'
+            />
+            <Stat
+              label='รวม'
+              value={`${setupSummary.all.totalPoints >= 0 ? '+' : ''}${setupSummary.all.totalPoints.toFixed(0)} จุด`}
+              tip='ผลรวม points ของสัญญาณที่จบแล้ว ถ้าเข้าทุกสัญญาณด้วย lot เท่ากัน'
+            />
+          </div>
+        )}
+
         <CandleTable
           rows={filtered}
+          setupAt={showSetups ? setupAt : undefined}
           tf={tf}
           mode={mode}
           digits={digits}

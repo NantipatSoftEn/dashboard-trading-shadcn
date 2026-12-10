@@ -25,6 +25,7 @@ import {
   type TimeMode,
 } from '../lib/candles'
 import { PHASE_INFO, phaseColor } from '../lib/phases'
+import { type Setup } from '../lib/setups'
 
 export const PAGE_SIZE = 50
 
@@ -38,6 +39,8 @@ type CandleTableProps = {
   onPage: (page: number) => void
   selectedIndex: number | null
   onRowClick: (index: number) => void
+  /** 8-rule setups by entry bar; the column shows when given */
+  setupAt?: Map<number, Setup>
 }
 
 const pts = (v: number) => v.toFixed(0)
@@ -64,6 +67,34 @@ function Head({ children, tip }: { children: React.ReactNode; tip?: string }) {
   )
 }
 
+function SetupBadge({ setup }: { setup: Setup | undefined }) {
+  if (!setup) return null
+  const buy = setup.side === 'buy'
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] whitespace-nowrap',
+        buy
+          ? 'border-blue-600/40 text-blue-700 dark:text-blue-400'
+          : 'border-pink-600/40 text-pink-700 dark:text-pink-400'
+      )}
+    >
+      {buy ? 'Buy' : 'Sell'}
+      <span
+        className={cn(
+          setup.outcome === 'tp' && 'text-green-700 dark:text-green-400',
+          setup.outcome === 'sl' && 'text-red-700 dark:text-red-400',
+          setup.outcome === 'open' && 'text-muted-foreground'
+        )}
+      >
+        {setup.outcome === 'tp' ? 'TP' : setup.outcome === 'sl' ? 'SL' : 'รอ'}{' '}
+        {setup.points >= 0 ? '+' : ''}
+        {setup.points.toFixed(0)}
+      </span>
+    </span>
+  )
+}
+
 export function CandleTable({
   rows,
   tf,
@@ -73,6 +104,7 @@ export function CandleTable({
   onPage,
   selectedIndex,
   onRowClick,
+  setupAt,
 }: CandleTableProps) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
@@ -107,6 +139,19 @@ export function CandleTable({
               <Head tip='Close เทียบกับ Close ของแท่งก่อนหน้า'>%</Head>
               <Head tip='จำนวน tick ในแท่ง (Tick volume ของ MT5)'>Vol</Head>
               <Head tip='Spread ตอนเปิดแท่ง เป็น points'>Spread</Head>
+              {setupAt && (
+                <TableHead>
+                  <Tooltip>
+                    <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
+                      กฎ 8 ข้อ
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      แท่งที่ครบ 8 ข้อ (แท่งเข้าออเดอร์) ผลถึง TP/SL
+                      และจุดที่ได้
+                    </TooltipContent>
+                  </Tooltip>
+                </TableHead>
+              )}
               <TableHead>Phase</TableHead>
               <TableHead>Session</TableHead>
               <TableHead>รูปแบบ</TableHead>
@@ -116,7 +161,7 @@ export function CandleTable({
             {shown.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={15}
+                  colSpan={setupAt ? 16 : 15}
                   className='h-24 text-center text-muted-foreground'
                 >
                   ไม่มีแท่งที่ตรงกับตัวกรอง
@@ -194,6 +239,11 @@ export function CandleTable({
                       {r.volume.toLocaleString('en-US')}
                     </TableCell>
                     <TableCell className='text-end'>{r.spread}</TableCell>
+                    {setupAt && (
+                      <TableCell>
+                        <SetupBadge setup={setupAt.get(r.index)} />
+                      </TableCell>
+                    )}
                     <TableCell>
                       {r.phase && (
                         <span

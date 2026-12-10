@@ -61,22 +61,22 @@ export const PHASE_INFO: Record<
   { label: string; rule: string; color: string }
 > = {
   consolidation: {
-    label: 'Consolidation',
+    label: 'พักตัว (Consolidation)',
     rule: 'แกว่งในกรอบแคบ: อย่างน้อย N แท่งที่ High−Low รวมไม่เกิน k×ATR เส้นประ = Equilibrium (50%)',
     color: '#71717a',
   },
   expansion: {
-    label: 'Expansion',
+    label: 'ขยายตัว (Expansion)',
     rule: 'ปิดนอกกรอบ + มีแท่ง Displacement (body ≥ k×ATR) ภายในไม่กี่แท่ง จนถึงจุดสุดของขา',
     color: '#16a34a',
   },
   retracement: {
-    label: 'Retracement',
+    label: 'ย่อตัว (Retracement)',
     rule: 'ย่อกลับจากจุดสุดของขา แต่ยังไม่ปิดเลยจุดกำเนิดของขา',
     color: '#eab308',
   },
   reversal: {
-    label: 'Reversal',
+    label: 'กลับตัว (Reversal)',
     rule: 'จากจุดสุดของขา (กวาด Liquidity) ย่อจนปิดเลยจุดกำเนิดของขาไปอีกฝั่ง',
     color: '#a855f7',
   },

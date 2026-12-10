@@ -18,7 +18,9 @@ import { cn } from '@/lib/utils'
 import { useTheme } from '@/context/theme-provider'
 import { type CandleRow, isIntraday, type Timeframe } from '../lib/candles'
 import { type PhaseResult } from '../lib/phases'
+import { type VwapBand, type VwapPoint } from '../lib/vwap'
 import { PhasePrimitive } from './phase-primitive'
+import { VwapPrimitive } from './vwap-primitive'
 
 const UP = '#16a34a'
 const DOWN = '#dc2626'
@@ -46,6 +48,8 @@ type CandleChartProps = {
   /** Price delivery phases drawn behind the candles (null = none) */
   phases: PhaseResult | null
   showPhases: boolean
+  /** VWAP per bar and the ±SD bands to draw (null = hidden) */
+  vwap: { points: VwapPoint[]; bands: VwapBand[] } | null
   selectedIndex: number | null
   /** Set when the table asked to show a bar, so the chart scrolls to it */
   scrollTo: { index: number; nonce: number } | null
@@ -66,6 +70,7 @@ export function CandleChart({
   priceLines,
   phases,
   showPhases,
+  vwap,
   selectedIndex,
   scrollTo,
   onSelect,
@@ -79,6 +84,7 @@ export function CandleChart({
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const phasesRef = useRef<PhasePrimitive | null>(null)
+  const vwapRef = useRef<VwapPrimitive | null>(null)
   const shownKey = useRef<string | null>(null)
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
   useEffect(() => {
@@ -107,6 +113,9 @@ export function CandleChart({
     const phasePrimitive = new PhasePrimitive()
     series.attachPrimitive(phasePrimitive)
     phasesRef.current = phasePrimitive
+    const vwapPrimitive = new VwapPrimitive()
+    series.attachPrimitive(vwapPrimitive)
+    vwapRef.current = vwapPrimitive
 
     chart.subscribeClick((p) => {
       if (p.logical === undefined || p.logical === null) return
@@ -126,6 +135,7 @@ export function CandleChart({
       seriesRef.current = null
       markersRef.current = null
       phasesRef.current = null
+      vwapRef.current = null
     }
   }, [])
 
@@ -182,6 +192,10 @@ export function CandleChart({
   useEffect(() => {
     phasesRef.current?.setVisible(showPhases)
   }, [showPhases])
+
+  useEffect(() => {
+    vwapRef.current?.setData(vwap?.points ?? [], vwap?.bands ?? [], !!vwap)
+  }, [vwap])
 
   // Trade arrows plus a marker on the selected bar
   useEffect(() => {

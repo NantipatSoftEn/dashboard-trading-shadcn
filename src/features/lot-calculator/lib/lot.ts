@@ -9,7 +9,21 @@ export const DEFAULTS = {
   orders: 5,
   drag: 12500,
   gap: 2500,
+  maxDrawdownPct: 30,
 } as const
+
+/** A step at or above this share of the drawdown limit is shown as a warning. */
+export const DRAWDOWN_WARN_RATIO = 0.8
+
+export type DrawdownLevel = 'ok' | 'near' | 'over'
+
+/** Where a loss sits against the drawdown limit (both in $). */
+export function drawdownLevel(loss: number, limit: number): DrawdownLevel {
+  if (limit <= 0) return 'ok'
+  if (loss > limit + 1e-9) return 'over'
+  if (loss >= limit * DRAWDOWN_WARN_RATIO - 1e-9 && loss > 0) return 'near'
+  return 'ok'
+}
 
 export type LotInputs = {
   /** Account money in $ */
@@ -86,22 +100,25 @@ function ordersOpenAt(distance: number, orders: number, gap: number) {
   return Math.min(orders, Math.floor(distance / gap + 1e-9) + 1)
 }
 
-/** Distance where the loss reaches the capital, for orders opened every `gap`. */
-function findWipeout(
-  capital: number,
+/**
+ * Points against the first order where the loss reaches `target` $, with every
+ * order opened every `gap` as price keeps going (null when it never does).
+ */
+export function distanceForLoss(
+  target: number,
   lotPerOrder: number,
   orders: number,
   gap: number
 ): number | null {
   const perPoint = lotPerOrder * USD_PER_POINT_PER_LOT
-  if (perPoint <= 0 || capital <= 0) return null
+  if (perPoint <= 0 || target <= 0) return null
   // The loss grows in straight lines between order openings.
   for (let k = 1; k <= orders; k++) {
     const start = (k - 1) * gap
     const end = k < orders ? k * gap : Infinity
     const lossStart = lossAt(start, lotPerOrder, orders, gap)
     const slope = k * perPoint
-    const d = start + (capital - lossStart) / slope
+    const d = start + (target - lossStart) / slope
     if (d <= end) return d
   }
   return null
@@ -146,6 +163,6 @@ export function calculateLots(input: LotInputs): LotResult {
     skippedOrders: orders - openedOrders,
     steps,
     lossAtDrag: steps[steps.length - 1].loss,
-    wipeoutDistance: findWipeout(capital, lotPerOrder, orders, gap),
+    wipeoutDistance: distanceForLoss(capital, lotPerOrder, orders, gap),
   }
 }

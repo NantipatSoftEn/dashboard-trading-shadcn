@@ -12,6 +12,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { cn } from '@/lib/utils'
 import { useTheme } from '@/context/theme-provider'
 import { type CandleRow, isIntraday, type Timeframe } from '../lib/candles'
 import { type PhaseResult } from '../lib/phases'
@@ -39,6 +40,8 @@ type CandleChartProps = {
   scrollTo: { index: number; nonce: number } | null
   onSelect: (index: number) => void
   onVisibleRange: (range: [number, number]) => void
+  /** Size of the chart box (it fills it) */
+  className?: string
 }
 
 /** Candlestick chart (TradingView Lightweight Charts). Bar index = logical index. */
@@ -55,6 +58,7 @@ export function CandleChart({
   scrollTo,
   onSelect,
   onVisibleRange,
+  className,
 }: CandleChartProps) {
   const { resolvedTheme } = useTheme()
   const dark = resolvedTheme === 'dark'
@@ -197,5 +201,5 @@ export function CandleChart({
     })
   }, [scrollTo])
 
-  return <div ref={containerRef} className='h-[440px] w-full sm:h-[500px]' />
+  return <div ref={containerRef} className={cn('w-full', className)} />
 }

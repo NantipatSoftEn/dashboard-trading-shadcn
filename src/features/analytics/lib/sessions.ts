@@ -18,6 +18,12 @@ export type SessionStats = {
   /** % of trades with net profit > 0 */
   winRate: number | null
   netProfit: number
+  /** Sum of winning trades' net profit (0 or positive) */
+  grossProfit: number
+  /** Sum of losing trades' net profit (0 or negative) */
+  grossLoss: number
+  wins: number
+  losses: number
   avgWin: number | null
   avgLoss: number | null
   avgDurationMs: number | null
@@ -56,6 +62,10 @@ export function computeSessionStats(closed: Position[]): SessionStats[] {
       trades: ps.length,
       winRate: ps.length ? (wins.length / ps.length) * 100 : null,
       netProfit: sum(ps.map((p) => p.net_profit)),
+      grossProfit: sum(wins),
+      grossLoss: sum(losses),
+      wins: wins.length,
+      losses: losses.length,
       avgWin: mean(wins),
       avgLoss: mean(losses),
       avgDurationMs: mean(

@@ -16,14 +16,17 @@ import {
 import { balanceHistory, computeAdvancedStats } from '../lib/advanced'
 import {
   RANGES,
+  type DayRange,
   type Range,
   closedInRange,
+  rangeBounds,
+  rangeLabel,
   rangeLabels,
-  rangeStart,
 } from '../lib/range'
 import { computeSessionStats } from '../lib/sessions'
 import { AdvancedStatsGrid } from './advanced-stats-grid'
 import { DrawdownChart } from './drawdown-chart'
+import { RangePicker } from './range-picker'
 import { SessionsTable } from './sessions-table'
 
 const route = getRouteApi('/_authenticated/trades/')
@@ -45,10 +48,14 @@ export function AnalyticsView({
 }: AnalyticsViewProps) {
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const range: Range = search.range ?? 'all'
+  const days: DayRange = useMemo(
+    () => ({ from: search.from, to: search.to }),
+    [search.from, search.to]
+  )
+  const range: Range = days.from || days.to ? 'custom' : (search.range ?? 'all')
   const closed = useMemo(
-    () => closedInRange(positions, range),
-    [positions, range]
+    () => closedInRange(positions, range, new Date(), days),
+    [positions, range, days]
   )
 
   return (
@@ -56,7 +63,7 @@ export function AnalyticsView({
       <TradesSummary
         positions={closed}
         account={account}
-        scope={rangeLabels[range]}
+        scope={rangeLabel(range, days)}
       />
       {tabs}
 
@@ -71,6 +78,8 @@ export function AnalyticsView({
                 search: (prev) => ({
                   ...prev,
                   range: r === 'all' ? undefined : r,
+                  from: undefined,
+                  to: undefined,
                 }),
                 replace: true,
               })
@@ -79,6 +88,21 @@ export function AnalyticsView({
             {rangeLabels[r]}
           </Button>
         ))}
+        <RangePicker
+          value={days}
+          active={range === 'custom'}
+          onChange={(next) =>
+            navigate({
+              search: (prev) => ({
+                ...prev,
+                range: undefined,
+                from: next.from,
+                to: next.to,
+              }),
+              replace: true,
+            })
+          }
+        />
         <p className='ms-auto text-xs text-muted-foreground'>
           นับไม้ที่ปิดแล้วตามเวลาปิด (เวลาไทย)
         </p>
@@ -90,6 +114,7 @@ export function AnalyticsView({
           closed={closed}
           account={account}
           range={range}
+          days={days}
         />
       ) : (
         <SessionsTable
@@ -106,25 +131,26 @@ function AdvancedPanel({
   closed,
   account,
   range,
+  days,
 }: {
   positions: Position[]
   closed: Position[]
   account: TradingAccount
   range: Range
+  days: DayRange
 }) {
   const cashFlows = useCashFlows(account.login)
-  const history = useMemo(
-    () =>
-      cashFlows.data
-        ? balanceHistory(
-            positions,
-            cashFlows.data,
-            account.balance ?? 0,
-            rangeStart(range)
-          )
-        : null,
-    [positions, cashFlows.data, account.balance, range]
-  )
+  const history = useMemo(() => {
+    if (!cashFlows.data) return null
+    const { start, end } = rangeBounds(range, new Date(), days)
+    return balanceHistory(
+      positions,
+      cashFlows.data,
+      account.balance ?? 0,
+      start,
+      end
+    )
+  }, [positions, cashFlows.data, account.balance, range, days])
   const stats = useMemo(
     () => (history ? computeAdvancedStats(closed, history.around) : null),
     [closed, history]

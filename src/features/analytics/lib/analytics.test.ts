@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { type Position } from '@/features/trades/data/types'
-import { balanceHistory, computeAdvancedStats, tradePoints } from './advanced'
-import { closedInRange, rangeStart } from './range'
+import {
+  balanceHistory,
+  computeAdvancedStats,
+  dailyDrawdowns,
+  tradePoints,
+} from './advanced'
+import { closedInRange, rangeBounds, rangeLabel, rangeStart } from './range'
 import {
   computeSessionStats,
   formatDuration,
@@ -125,6 +130,59 @@ describe('range', () => {
   })
 })
 
+describe('custom range', () => {
+  it('covers whole Thai days, both ends included', () => {
+    const days = { from: '2026-12-01', to: '2026-12-03' }
+    const b = rangeBounds('custom', new Date(), days)
+    expect(new Date(b.start!).toISOString()).toBe('2026-11-30T17:00:00.000Z')
+    expect(new Date(b.end!).toISOString()).toBe('2026-12-03T17:00:00.000Z')
+    const ps = [
+      trade(1, { close_time: '2026-11-30T16:59:00Z' }), // 30 Nov 23:59 Thai
+      trade(1, { close_time: '2026-11-30T17:00:00Z' }), // 1 Dec 00:00
+      trade(1, { close_time: '2026-12-03T16:59:00Z' }), // 3 Dec 23:59
+      trade(1, { close_time: '2026-12-03T17:00:00Z' }), // 4 Dec 00:00
+    ]
+    expect(closedInRange(ps, 'custom', new Date(), days)).toHaveLength(2)
+    expect(rangeLabel('custom', { from: '2026-12-01' })).toContain('ปัจจุบัน')
+  })
+
+  it('stops the balance history at the range end', () => {
+    const ps = [
+      trade(100, { close_time: '2026-12-01T03:00:00Z' }),
+      trade(50, { close_time: '2026-12-05T03:00:00Z' }),
+    ]
+    const { start, end } = rangeBounds('custom', new Date(), {
+      from: '2026-12-01',
+      to: '2026-12-02',
+    })
+    const h = balanceHistory(ps, [], 1150, start, end)
+    expect(h.points.map((p) => p.balance)).toEqual([1000, 1100])
+  })
+})
+
+describe('daily drawdown', () => {
+  it('measures the dip below each day peak, from closed trades', () => {
+    const ps = [
+      // 1 Dec Thai from 1000: +50, -80, +10 → peak 1050, low 970 → -80
+      trade(50, { close_time: '2026-12-01T02:00:00Z' }),
+      trade(-80, { close_time: '2026-12-01T03:00:00Z' }),
+      trade(10, { close_time: '2026-12-01T04:00:00Z' }),
+      // 2 Dec Thai: only a win → 0
+      trade(20, { close_time: '2026-12-02T02:00:00Z' }),
+    ]
+    const h = balanceHistory(ps, [], 1000)
+    const days = dailyDrawdowns(ps, h.around)
+    expect(days.map((d) => d.day)).toEqual(['2026-12-01', '2026-12-02'])
+    expect(days[0].money).toBe(-80)
+    expect(days[0].pct).toBeCloseTo((-80 / 1050) * 100)
+    expect(days[1].money).toBe(0)
+    const s = computeAdvancedStats(ps, h.around)
+    expect(s.avgDailyDdMoney).toBe(-40)
+    expect(s.maxDailyDd?.day).toBe('2026-12-01')
+    expect(s.tradingDays).toBe(2)
+  })
+})
+
 describe('sessions', () => {
   it('follows daylight saving', () => {
     const london = SESSIONS.find((s) => s.id === 'london')!
@@ -151,6 +209,9 @@ describe('sessions', () => {
     expect(by.usa.trades).toBe(0)
     expect(by.japan.trades).toBe(1) // 10:00 in Tokyo
     expect(by.japan.avgLoss).toBe(-40)
+    expect(by.japan.grossLoss).toBe(-40)
+    expect(by.japan.grossProfit).toBe(0)
+    expect(by.london.grossProfit).toBe(100)
     expect(by.japan.bestSymbol).toBe('EURUSD')
     expect(by.london.avgDurationMs).toBe(2 * 3600_000)
   })

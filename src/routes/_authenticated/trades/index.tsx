@@ -10,6 +10,17 @@ const tradesSearchSchema = z.object({
     .catch(undefined),
   /** Range of the advanced statistics and sessions tabs; missing = all time */
   range: z.enum(['30d', 'month', 'year']).optional().catch(undefined),
+  /** Custom range of those tabs, Thai days 'YYYY-MM-DD' (inclusive); either one set overrides range */
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .catch(undefined),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .catch(undefined),
   /** Calendar month 'YYYY-MM'; when missing it opens on this month or the latest month with trades */
   month: z
     .string()

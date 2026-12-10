@@ -6,6 +6,7 @@ import {
   profitClass,
 } from '@/features/trades/lib/format'
 import { type AdvancedStats } from '../lib/advanced'
+import { formatDayShort } from '../lib/range'
 import { formatDuration } from '../lib/sessions'
 import { InfoLabel } from './info-label'
 
@@ -129,6 +130,13 @@ export function AdvancedStatsGrid({
         value: pts(s.worstPoints?.value ?? null),
       },
       {
+        label: 'Avg. Daily Drawdown',
+        info: `ค่าเฉลี่ยของ drawdown ในแต่ละวันที่มีไม้ปิด (${s.tradingDays} วัน วันตามเวลาไทย) วันหนึ่งเริ่มจาก Balance ต้นวันเป็นยอดสูงสุด แล้วดูว่า Balance ตกจากยอดสูงสุดของวันนั้นลึกสุดเท่าไหร่ วันที่ไม่ตกเลยนับเป็น 0 คิดจากไม้ที่ปิดแล้วเท่านั้น ไม่รวมขาดทุนลอยระหว่างถือไม้`,
+        note: pct(s.avgDailyDdPct),
+        value: money(s.avgDailyDdMoney),
+        valueClass: profitClass(s.avgDailyDdMoney),
+      },
+      {
         label: 'Avg. Trade Length',
         info: 'เวลาถือไม้เฉลี่ย ตั้งแต่เปิดจนปิด',
         value: formatDuration(s.avgDurationMs),
@@ -168,6 +176,15 @@ export function AdvancedStatsGrid({
         info: 'ผลตอบแทนเฉลี่ยต่อไม้ (ค่าเฉลี่ยเลขคณิต) เทียบกับ Balance ก่อนเปิดไม้นั้น',
         value: pct(s.ahpr),
         valueClass: profitClass(s.ahpr),
+      },
+      {
+        label: 'Max Daily Drawdown',
+        info: 'วันที่ Balance ตกจากยอดสูงสุดของวันลึกที่สุด (คิดแบบเดียวกับ Avg. Daily Drawdown)',
+        note: s.maxDailyDd
+          ? `${formatDayShort(s.maxDailyDd.day)} · ${pct(s.maxDailyDd.pct)}`
+          : null,
+        value: money(s.maxDailyDd?.money ?? null),
+        valueClass: profitClass(s.maxDailyDd?.money ?? null),
       },
       {
         label: 'GHPR',

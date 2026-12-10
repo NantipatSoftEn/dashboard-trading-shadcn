@@ -100,7 +100,9 @@ function PriceSourceForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={AUTO}>อัตโนมัติ (บัญชีแรกที่ sync อยู่)</SelectItem>
+              <SelectItem value={AUTO}>
+                อัตโนมัติ (บัญชีแรกที่ sync อยู่)
+              </SelectItem>
               {accounts.map((a) => (
                 <SelectItem key={a.login} value={String(a.login)}>
                   {accountLabel(a)} · {a.company ?? a.server}
@@ -119,7 +121,9 @@ function PriceSourceForm({
           />
           <p className='text-xs text-muted-foreground'>
             ใส่ชื่อให้ตรงกับใน Market Watch ของ MT5 ถ้าหาเองไม่เจอ
-            {source?.resolved_symbol ? ` ตอนนี้ใช้ ${source.resolved_symbol}` : ''}
+            {source?.resolved_symbol
+              ? ` ตอนนี้ใช้ ${source.resolved_symbol}`
+              : ''}
           </p>
         </div>
       </div>

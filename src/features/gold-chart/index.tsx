@@ -119,7 +119,10 @@ export function GoldChart() {
   const source = usePriceSource()
   const { accounts, positions, account } = useSelectedAccount()
   const symbol = source.data?.resolved_symbol ?? source.data?.symbol ?? null
-  const candles = useCandles(symbol, tf)
+  const candles = useCandles(symbol, tf, {
+    syncedAt: source.data?.synced_at ?? null,
+    resetAt: source.data?.candles_reset_at ?? null,
+  })
   const digits = source.data?.digits ?? 2
   const point = source.data?.point ?? Math.pow(10, -digits)
 

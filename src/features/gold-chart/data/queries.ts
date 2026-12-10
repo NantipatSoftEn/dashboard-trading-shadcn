@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { tradingDb } from '@/lib/supabase'
 import {
+  cachePlan,
+  type CacheVersion,
+  mergeSeries,
+  readSeries,
+  writeSeries,
+} from '../lib/candle-cache'
+import {
   type Candle,
   type CandleTuple,
   fromTuple,
@@ -18,13 +25,15 @@ export type PriceSource = {
   point: number | null
   synced_at: string | null
   sync_error: string | null
+  /** When mt5-sync last pulled a timeframe from scratch (browser cache must reload) */
+  candles_reset_at: string | null
 }
 
 async function fetchPriceSource(): Promise<PriceSource | null> {
   const { data, error } = await tradingDb
     .from('price_source')
     .select(
-      'account_login, symbol, resolved_symbol, digits, point, synced_at, sync_error'
+      'account_login, symbol, resolved_symbol, digits, point, synced_at, sync_error, candles_reset_at'
     )
     .eq('id', 1)
     .maybeSingle()
@@ -66,21 +75,61 @@ export function useSavePriceSource() {
   })
 }
 
-async function fetchCandles(symbol: string, tf: Timeframe): Promise<Candle[]> {
-  const { data, error } = await tradingDb.rpc('candle_series', {
-    p_symbol: symbol,
-    p_timeframe: tf,
-  })
+async function rpcSeries(
+  fn: string,
+  args: Record<string, unknown>
+): Promise<CandleTuple[]> {
+  const { data, error } = await tradingDb.rpc(fn, args)
   if (error) throw error
-  return ((data ?? []) as CandleTuple[]).map(fromTuple)
+  return (data ?? []) as CandleTuple[]
+}
+
+/**
+ * Bars of one timeframe, oldest first. Uses the browser cache and downloads only what
+ * changed since the last sync (see lib/candle-cache.ts).
+ */
+async function fetchCandles(
+  symbol: string,
+  tf: Timeframe,
+  version: CacheVersion
+): Promise<Candle[]> {
+  const key = `${symbol}|${tf}`
+  const cached = await readSeries(key)
+  const plan = cachePlan(cached, version)
+  let series: CandleTuple[]
+  if (plan.kind === 'hit') {
+    series = cached!.candles
+  } else {
+    series =
+      plan.kind === 'since'
+        ? mergeSeries(
+            cached!.candles,
+            await rpcSeries('candle_series_after', {
+              p_symbol: symbol,
+              p_timeframe: tf,
+              p_from_server: plan.from,
+            })
+          )
+        : await rpcSeries('candle_series', {
+            p_symbol: symbol,
+            p_timeframe: tf,
+          })
+    await writeSeries(key, { ...version, candles: series })
+  }
+  return series.map(fromTuple)
 }
 
 /** Every stored bar of one timeframe, oldest first. */
-export function useCandles(symbol: string | null, tf: Timeframe) {
+export function useCandles(
+  symbol: string | null,
+  tf: Timeframe,
+  version: CacheVersion
+) {
   return useQuery({
-    queryKey: ['trading', 'candles', symbol, tf],
-    queryFn: () => fetchCandles(symbol!, tf),
+    queryKey: ['trading', 'candles', symbol, tf, version],
+    queryFn: () => fetchCandles(symbol!, tf, version),
     enabled: !!symbol,
-    staleTime: 5 * 60 * 1000,
+    // Keyed by the sync time, so a cached result never goes stale
+    staleTime: Infinity,
   })
 }

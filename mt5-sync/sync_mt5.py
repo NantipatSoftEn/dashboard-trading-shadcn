@@ -660,6 +660,7 @@ def sync_candles(mt5: Any, client: Any, wanted_symbol: str | None, clock: Broker
     terminal = mt5.terminal_info()
     maxbars = int(getattr(terminal, "maxbars", 0) or 0)
     total = 0
+    reset = False  # ดึงบาง timeframe ใหม่ทั้งชุด: ให้เว็บล้าง cache แท่งเทียนในเบราว์เซอร์
 
     for name, const, days in CANDLE_TIMEFRAMES:
         tf = getattr(mt5, const)
@@ -679,6 +680,8 @@ def sync_candles(mt5: Any, client: Any, wanted_symbol: str | None, clock: Broker
             log.warning("ดึงแท่ง %s %s ไม่ได้: %s", symbol, name, mt5.last_error())
             continue
         rows = [rate_to_row(r, symbol, name, clock, now) for r in rates]
+        if last is None:
+            reset = True
         for part in chunked(rows, 1000):
             client.table("candles").upsert(part, on_conflict="symbol,timeframe,time_server").execute()
         total += len(rows)
@@ -691,17 +694,18 @@ def sync_candles(mt5: Any, client: Any, wanted_symbol: str | None, clock: Broker
                 name, maxbars,
             )
 
-    client.table("price_source").upsert(
-        {
-            "id": 1,
-            "resolved_symbol": symbol,
-            "digits": int(info.digits),
-            "point": float(info.point),
-            "synced_at": datetime.now(UTC).isoformat(),
-            "sync_error": None,
-            "updated_at": datetime.now(UTC).isoformat(),
-        }
-    ).execute()
+    status: dict[str, Any] = {
+        "id": 1,
+        "resolved_symbol": symbol,
+        "digits": int(info.digits),
+        "point": float(info.point),
+        "synced_at": datetime.now(UTC).isoformat(),
+        "sync_error": None,
+        "updated_at": datetime.now(UTC).isoformat(),
+    }
+    if reset:
+        status["candles_reset_at"] = status["synced_at"]
+    client.table("price_source").upsert(status).execute()
     log.info("ส่งแท่งเทียนทองคำ %s ขึ้น Supabase แล้ว %d แท่ง", symbol, total)
 
 

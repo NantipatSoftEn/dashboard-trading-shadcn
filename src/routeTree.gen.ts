@@ -27,6 +27,7 @@ import { Route as AuthenticatedTradesIndexRouteImport } from './routes/_authenti
 import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedMarketHoursIndexRouteImport } from './routes/_authenticated/market-hours/index'
+import { Route as AuthenticatedLotCalculatorIndexRouteImport } from './routes/_authenticated/lot-calculator/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
 import { Route as AuthenticatedGoldChartIndexRouteImport } from './routes/_authenticated/gold-chart/index'
 import { Route as AuthenticatedEntryRulesIndexRouteImport } from './routes/_authenticated/entry-rules/index'
@@ -133,6 +134,12 @@ const AuthenticatedMarketHoursIndexRoute =
     path: '/market-hours/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedLotCalculatorIndexRoute =
+  AuthenticatedLotCalculatorIndexRouteImport.update({
+    id: '/lot-calculator/',
+    path: '/lot-calculator/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedHelpCenterIndexRoute =
   AuthenticatedHelpCenterIndexRouteImport.update({
     id: '/help-center/',
@@ -229,6 +236,7 @@ export interface FileRoutesByFullPath {
   '/entry-rules/': typeof AuthenticatedEntryRulesIndexRoute
   '/gold-chart/': typeof AuthenticatedGoldChartIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
+  '/lot-calculator/': typeof AuthenticatedLotCalculatorIndexRoute
   '/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/tasks/': typeof AuthenticatedTasksIndexRoute
@@ -259,6 +267,7 @@ export interface FileRoutesByTo {
   '/entry-rules': typeof AuthenticatedEntryRulesIndexRoute
   '/gold-chart': typeof AuthenticatedGoldChartIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
+  '/lot-calculator': typeof AuthenticatedLotCalculatorIndexRoute
   '/market-hours': typeof AuthenticatedMarketHoursIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/tasks': typeof AuthenticatedTasksIndexRoute
@@ -292,6 +301,7 @@ export interface FileRoutesById {
   '/_authenticated/entry-rules/': typeof AuthenticatedEntryRulesIndexRoute
   '/_authenticated/gold-chart/': typeof AuthenticatedGoldChartIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
+  '/_authenticated/lot-calculator/': typeof AuthenticatedLotCalculatorIndexRoute
   '/_authenticated/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/tasks/': typeof AuthenticatedTasksIndexRoute
@@ -325,6 +335,7 @@ export interface FileRouteTypes {
     | '/entry-rules/'
     | '/gold-chart/'
     | '/help-center/'
+    | '/lot-calculator/'
     | '/market-hours/'
     | '/settings/'
     | '/tasks/'
@@ -355,6 +366,7 @@ export interface FileRouteTypes {
     | '/entry-rules'
     | '/gold-chart'
     | '/help-center'
+    | '/lot-calculator'
     | '/market-hours'
     | '/settings'
     | '/tasks'
@@ -387,6 +399,7 @@ export interface FileRouteTypes {
     | '/_authenticated/entry-rules/'
     | '/_authenticated/gold-chart/'
     | '/_authenticated/help-center/'
+    | '/_authenticated/lot-calculator/'
     | '/_authenticated/market-hours/'
     | '/_authenticated/settings/'
     | '/_authenticated/tasks/'
@@ -536,6 +549,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMarketHoursIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/lot-calculator/': {
+      id: '/_authenticated/lot-calculator/'
+      path: '/lot-calculator'
+      fullPath: '/lot-calculator/'
+      preLoaderRoute: typeof AuthenticatedLotCalculatorIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/help-center/': {
       id: '/_authenticated/help-center/'
       path: '/help-center'
@@ -657,6 +677,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEntryRulesIndexRoute: typeof AuthenticatedEntryRulesIndexRoute
   AuthenticatedGoldChartIndexRoute: typeof AuthenticatedGoldChartIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
+  AuthenticatedLotCalculatorIndexRoute: typeof AuthenticatedLotCalculatorIndexRoute
   AuthenticatedMarketHoursIndexRoute: typeof AuthenticatedMarketHoursIndexRoute
   AuthenticatedTasksIndexRoute: typeof AuthenticatedTasksIndexRoute
   AuthenticatedTradesIndexRoute: typeof AuthenticatedTradesIndexRoute
@@ -675,6 +696,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedEntryRulesIndexRoute: AuthenticatedEntryRulesIndexRoute,
   AuthenticatedGoldChartIndexRoute: AuthenticatedGoldChartIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
+  AuthenticatedLotCalculatorIndexRoute: AuthenticatedLotCalculatorIndexRoute,
   AuthenticatedMarketHoursIndexRoute: AuthenticatedMarketHoursIndexRoute,
   AuthenticatedTasksIndexRoute: AuthenticatedTasksIndexRoute,
   AuthenticatedTradesIndexRoute: AuthenticatedTradesIndexRoute,

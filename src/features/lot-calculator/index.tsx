@@ -1,0 +1,266 @@
+import { getRouteApi } from '@tanstack/react-router'
+import { AlertTriangle } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { ConfigDrawer } from '@/components/config-drawer'
+import { Header } from '@/components/layout/header'
+import { Main } from '@/components/layout/main'
+import { ProfileDropdown } from '@/components/profile-dropdown'
+import { Search } from '@/components/search'
+import { ThemeSwitch } from '@/components/theme-switch'
+import { useSelectedAccount } from '@/features/accounts/data/selected-account'
+import { formatLots } from '@/features/trades/lib/format'
+import { LossChart } from './components/loss-chart'
+import { NumberField } from './components/number-field'
+import { formatPoints, formatUsd } from './lib/format'
+import { calculateLots, DEFAULTS } from './lib/lot'
+
+const route = getRouteApi('/_authenticated/lot-calculator/')
+
+const FALLBACK_CAPITAL = 1000
+
+export function LotCalculator() {
+  const search = route.useSearch()
+  const navigate = route.useNavigate()
+  const { account } = useSelectedAccount()
+
+  const balance = account?.balance ?? null
+  const capital = search.capital ?? balance ?? FALLBACK_CAPITAL
+  const inputs = {
+    capital,
+    divisor: search.divisor ?? DEFAULTS.divisor,
+    orders: search.orders ?? DEFAULTS.orders,
+    drag: search.drag ?? DEFAULTS.drag,
+    gap: search.gap ?? DEFAULTS.gap,
+  }
+  const result = calculateLots(inputs)
+
+  const set = (key: keyof typeof inputs, value: number) =>
+    navigate({
+      search: (prev) => ({ ...prev, [key]: value }),
+      replace: true,
+    })
+
+  const capitalHint =
+    search.capital !== undefined
+      ? balance !== null
+        ? `Balance บัญชีที่เลือก ${formatUsd(balance)}`
+        : undefined
+      : balance !== null
+        ? 'ดึงจาก Balance ของบัญชีที่เลือก'
+        : 'ยังไม่มีบัญชี ใช้ค่าตัวอย่าง'
+
+  const wipeout = result.wipeoutDistance
+  const lossAtDragPct = capital > 0 ? (result.lossAtDrag / capital) * 100 : 0
+
+  return (
+    <>
+      <Header fixed>
+        <Search className='me-auto' />
+        <ThemeSwitch />
+        <ConfigDrawer />
+        <ProfileDropdown />
+      </Header>
+
+      <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
+        <div>
+          <h2 className='text-2xl font-bold tracking-tight'>คำนวณ Lot</h2>
+          <p className='text-sm text-muted-foreground'>
+            ทองคำ (XAUUSD) 1 lot ขยับ 1 point = $1 ·
+            จำลองราคาวิ่งสวนแล้วเปิดไม้เพิ่มตามระยะห่าง
+          </p>
+        </div>
+
+        <Card className='gap-4'>
+          <CardHeader>
+            <CardTitle className='text-lg'>ตั้งค่า</CardTitle>
+          </CardHeader>
+          <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-5'>
+            <NumberField
+              id='capital'
+              label='ทุน ($)'
+              hint={capitalHint}
+              value={capital}
+              step={100}
+              onChange={(v) => set('capital', v)}
+            />
+            <NumberField
+              id='divisor'
+              label='จำนวน point ที่หาร'
+              hint='ทุน ÷ point = lot ทั้งหมด'
+              value={inputs.divisor}
+              step={500}
+              onChange={(v) => set('divisor', v)}
+            />
+            <NumberField
+              id='orders'
+              label='จำนวนไม้'
+              hint='แบ่ง lot เท่ากันทุกไม้'
+              value={inputs.orders}
+              step={1}
+              integer
+              onChange={(v) => set('orders', v)}
+            />
+            <NumberField
+              id='drag'
+              label='ระยะโดนลาก (point)'
+              hint='ราคาวิ่งสวนไม้แรกกี่ point'
+              value={inputs.drag}
+              step={500}
+              onChange={(v) => set('drag', v)}
+            />
+            <NumberField
+              id='gap'
+              label='ระยะห่างแต่ละไม้ (point)'
+              hint='เปิดไม้ถัดไปทุกกี่ point'
+              value={inputs.gap}
+              step={500}
+              onChange={(v) => set('gap', v)}
+            />
+          </CardContent>
+        </Card>
+
+        {result.lotPerOrder === 0 && (
+          <Alert variant='destructive'>
+            <AlertTriangle />
+            <AlertDescription>
+              Lot ต่อไม้ต่ำกว่า 0.01 ซึ่ง MT5 ส่งไม่ได้ ลองเพิ่มทุน ลดจำนวน
+              point ที่หาร หรือลดจำนวนไม้
+            </AlertDescription>
+          </Alert>
+        )}
+        {result.skippedOrders > 0 && (
+          <Alert>
+            <AlertTriangle />
+            <AlertDescription>
+              โดนลาก {formatPoints(inputs.drag)} จุด ห่างไม้ละ{' '}
+              {formatPoints(inputs.gap)} เปิดได้แค่ {result.openedOrders} ไม้
+              อีก {result.skippedOrders} ไม้ไม่ถูกเปิดในการจำลองนี้
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+          <SummaryCard
+            label='Lot ทั้งหมด'
+            value={formatLots(result.totalLot)}
+            note={`${formatUsd(capital)} ÷ ${formatPoints(inputs.divisor)} point`}
+          />
+          <SummaryCard
+            label='Lot ต่อไม้'
+            value={formatLots(result.lotPerOrder)}
+            note={`${inputs.orders} ไม้ · ใช้จริง ${formatLots(result.lotPerOrder * result.openedOrders)} lot`}
+          />
+          <SummaryCard
+            label={`ขาดทุนที่ ${formatPoints(inputs.drag)} จุด`}
+            value={formatUsd(-result.lossAtDrag)}
+            note={`${lossAtDragPct.toFixed(1)}% ของทุน · เหลือ ${formatUsd(capital - result.lossAtDrag)}`}
+            negative={result.lossAtDrag > 0}
+          />
+          <SummaryCard
+            label='ทุนหมดเมื่อโดนลาก'
+            value={wipeout === null ? '—' : `${formatPoints(wipeout)} จุด`}
+            note={
+              wipeout === null
+                ? 'ยังไม่มี lot เปิด'
+                : `ถ้าเปิดครบ ${inputs.orders} ไม้ตามระยะห่าง`
+            }
+            negative={wipeout !== null && wipeout <= inputs.drag}
+          />
+        </div>
+
+        <Card className='gap-4'>
+          <CardHeader>
+            <CardTitle className='text-lg'>ขาดทุนลอยตามระยะที่โดนลาก</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <LossChart steps={result.steps} capital={capital} />
+          </CardContent>
+        </Card>
+
+        <Card className='gap-4'>
+          <CardHeader>
+            <CardTitle className='text-lg'>จำลองทีละขั้น</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>โดนลาก (จุด)</TableHead>
+                  <TableHead className='text-right'>ไม้ที่เปิด</TableHead>
+                  <TableHead className='text-right'>Lot รวม</TableHead>
+                  <TableHead className='text-right'>ขาดทุนลอย</TableHead>
+                  <TableHead className='text-right'>Equity</TableHead>
+                  <TableHead className='text-right'>% ของทุน</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {result.steps.map((s) => (
+                  <TableRow
+                    key={s.distance}
+                    className={s.equity <= 0 ? 'bg-red-500/10' : undefined}
+                  >
+                    <TableCell className='tabular-nums'>
+                      {formatPoints(s.distance)}
+                    </TableCell>
+                    <TableCell className='text-right tabular-nums'>
+                      {s.openOrders}
+                    </TableCell>
+                    <TableCell className='text-right tabular-nums'>
+                      {formatLots(s.openLots)}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right tabular-nums ${s.loss > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
+                    >
+                      {formatUsd(-s.loss)}
+                    </TableCell>
+                    <TableCell className='text-right tabular-nums'>
+                      {formatUsd(s.equity)}
+                    </TableCell>
+                    <TableCell className='text-right tabular-nums'>
+                      {s.lossPct.toFixed(1)}%
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </Main>
+    </>
+  )
+}
+
+function SummaryCard({
+  label,
+  value,
+  note,
+  negative,
+}: {
+  label: string
+  value: string
+  note: string
+  negative?: boolean
+}) {
+  return (
+    <Card className='gap-1 py-4'>
+      <CardContent className='grid gap-1 px-4'>
+        <div className='text-sm text-muted-foreground'>{label}</div>
+        <div
+          className={`text-2xl font-bold tabular-nums ${negative ? 'text-red-600 dark:text-red-400' : ''}`}
+        >
+          {value}
+        </div>
+        <div className='text-xs text-muted-foreground'>{note}</div>
+      </CardContent>
+    </Card>
+  )
+}

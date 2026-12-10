@@ -101,7 +101,12 @@ const PARAM_FIELDS: {
   step: number
   min: number
 }[] = [
-  { key: 'consMinBars', label: 'Consolidation: จำนวนแท่งขั้นต่ำ', step: 1, min: 2 },
+  {
+    key: 'consMinBars',
+    label: 'Consolidation: จำนวนแท่งขั้นต่ำ',
+    step: 1,
+    min: 2,
+  },
   {
     key: 'consMaxAtr',
     label: 'Consolidation: กรอบไม่เกิน (× ATR)',
@@ -408,12 +413,12 @@ export function GoldChart() {
             <AlertDescription>
               <ol className='list-decimal ps-4'>
                 <li>
-                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง &quot;Max
-                  bars in chart&quot; เป็น Unlimited
+                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง
+                  &quot;Max bars in chart&quot; เป็น Unlimited
                 </li>
                 <li>
-                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot; (ไม่เลือกก็ได้
-                  จะใช้บัญชีแรก)
+                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot;
+                  (ไม่เลือกก็ได้ จะใช้บัญชีแรก)
                 </li>
                 <li>รัน run_sync.bat หนึ่งครั้ง (ครั้งแรกใช้เวลาหลายนาที)</li>
               </ol>
@@ -455,9 +460,12 @@ export function GoldChart() {
                     <PopoverContent align='end' className='w-80'>
                       <div className='flex flex-col gap-3'>
                         <div>
-                          <p className='text-sm font-medium'>ตั้งค่าการหา Phase</p>
+                          <p className='text-sm font-medium'>
+                            ตั้งค่าการหา Phase
+                          </p>
                           <p className='text-xs text-muted-foreground'>
-                            ATR(14) ของแต่ละ TF · แท่งล่าสุดอาจเปลี่ยนสีเมื่อมีแท่งใหม่
+                            ATR(14) ของแต่ละ TF ·
+                            แท่งล่าสุดอาจเปลี่ยนสีเมื่อมีแท่งใหม่
                           </p>
                         </div>
                         {PARAM_FIELDS.map((f) => (
@@ -595,7 +603,9 @@ export function GoldChart() {
 
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
-            <span className='w-20 text-sm text-muted-foreground'>ช่วงวันที่</span>
+            <span className='w-20 text-sm text-muted-foreground'>
+              ช่วงวันที่
+            </span>
             <Input
               type='date'
               aria-label='ตั้งแต่วันที่'

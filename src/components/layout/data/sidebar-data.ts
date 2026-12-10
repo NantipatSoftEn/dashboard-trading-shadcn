@@ -22,6 +22,7 @@ import {
   Clock,
   Newspaper,
   Coins,
+  ListChecks,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -44,6 +45,11 @@ export const sidebarData: SidebarData = {
           title: 'กราฟทองคำ',
           url: '/gold-chart',
           icon: Coins,
+        },
+        {
+          title: 'กฎ 8 ข้อ',
+          url: '/entry-rules',
+          icon: ListChecks,
         },
         {
           title: 'เวลาตลาด',

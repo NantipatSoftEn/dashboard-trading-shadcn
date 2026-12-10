@@ -1,18 +1,10 @@
 import { type Position } from '@/features/trades/data/types'
+import { tradePoints } from '@/features/trades/lib/pips'
+
+export { tradePoints }
 
 /** A deposit (+) or withdrawal (-), or any other non-trade balance deal from MT5. */
 export type CashFlow = { time: string; amount: number }
-
-/** Price move of a trade in MT5 points (move ÷ the symbol's smallest price step), signed by direction. */
-export function tradePoints(p: Position): number | null {
-  if (p.open_price === null || p.close_price === null || p.digits === null)
-    return null
-  const move =
-    p.side === 'buy'
-      ? p.close_price - p.open_price
-      : p.open_price - p.close_price
-  return Math.round(move * 10 ** p.digits * 10) / 10
-}
 
 export type BalancePoint = {
   /** ISO time of the closed trade (or the range start) */

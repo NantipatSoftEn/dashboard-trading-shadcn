@@ -18,6 +18,8 @@ type DataTableToolbarProps<TData> = {
       icon?: React.ComponentType<{ className?: string }>
     }[]
   }[]
+  /** Extra filter controls shown after the faceted filters */
+  children?: React.ReactNode
 }
 
 export function DataTableToolbar<TData>({
@@ -25,6 +27,7 @@ export function DataTableToolbar<TData>({
   searchPlaceholder = 'Filter...',
   searchKey,
   filters = [],
+  children,
 }: DataTableToolbarProps<TData>) {
   const isFiltered =
     table.getState().columnFilters.length > 0 || table.getState().globalFilter
@@ -64,6 +67,7 @@ export function DataTableToolbar<TData>({
               />
             )
           })}
+          {children}
         </div>
         {isFiltered && (
           <Button

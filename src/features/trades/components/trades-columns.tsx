@@ -12,6 +12,7 @@ import {
   formatR,
   profitClass,
 } from '../lib/format'
+import { matchesPipFilter, parsePipFilter, tradePoints } from '../lib/pips'
 
 export const sideOptions = [
   { label: 'Buy', value: 'buy' },
@@ -138,6 +139,32 @@ export const tradesColumns: ColumnDef<Position>[] = [
     ),
     meta: { className: num },
     enableHiding: false,
+  },
+  {
+    id: 'pips',
+    accessorFn: (p) => tradePoints(p) ?? undefined,
+    header: ({ column }) => (
+      <DataTableColumnHeader column={column} title='Pips' className={num} />
+    ),
+    cell: ({ row }) => {
+      const pts = tradePoints(row.original)
+      return (
+        <span
+          className={profitClass(pts)}
+          title='ระยะราคาจากราคาเปิดถึงราคาปิด เป็นจุดของ MT5 (ทอง $1 = 100 pip)'
+        >
+          {pts === null
+            ? '—'
+            : `${pts > 0 ? '+' : ''}${pts.toLocaleString('en-US', { maximumFractionDigits: 1 })}`}
+        </span>
+      )
+    },
+    filterFn: (row, _id, value: string) => {
+      const f = parsePipFilter(value)
+      return f === null || matchesPipFilter(row.original, f)
+    },
+    sortUndefined: 'last',
+    meta: { className: num },
   },
   {
     accessorKey: 'r_multiple',

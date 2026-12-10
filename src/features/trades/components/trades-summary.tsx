@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/popover'
 import { type Position, type TradingAccount } from '../data/types'
 import { formatCurrency, formatLots, profitClass } from '../lib/format'
+import { pipWinLevels } from '../lib/pips'
 import { computeTradeStats } from '../lib/stats'
 
 type TradesSummaryProps = {
@@ -26,6 +27,7 @@ export function TradesSummary({
   scope,
 }: TradesSummaryProps) {
   const s = computeTradeStats(positions)
+  const pipLevels = pipWinLevels(positions)
   const money = (v: number | null) => formatCurrency(v, account.currency)
 
   return (
@@ -106,6 +108,42 @@ export function TradesSummary({
           info='กำไรรวมของไม้ที่ชนะ ÷ ขาดทุนรวมของไม้ที่แพ้ มากกว่า 1 คือระบบทำกำไร'
           value={ratio(s.profitFactor)}
         />
+        <div className='col-span-full space-y-2 pt-1'>
+          <div className='flex items-center gap-1 text-sm font-medium'>
+            ไม้ชนะตาม pip
+            <Popover>
+              <PopoverTrigger
+                className='rounded-full text-muted-foreground hover:text-foreground'
+                aria-label='ไม้ชนะตาม pip คืออะไร'
+              >
+                <Info className='size-4' />
+              </PopoverTrigger>
+              <PopoverContent className='w-64 text-sm'>
+                จำนวนไม้ที่ปิดแล้วซึ่งราคาวิ่งไปทางที่ถูกอย่างน้อยเท่านี้ pip
+                (จุดของ MT5, ทอง $1 = 100 pip) นับแบบสะสม เช่น ≥ 1,000
+                รวมไม้ที่ได้ 2,500 ขึ้นไปด้วย % คิดจากไม้ที่ปิดแล้วทั้งหมด
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className='grid grid-cols-2 gap-3 sm:grid-cols-5'>
+            {pipLevels.map((l) => (
+              <div
+                key={l.level}
+                className='flex flex-col items-center justify-center gap-1 rounded-lg bg-muted/60 px-2 py-3 text-center'
+              >
+                <div className='text-xs text-muted-foreground sm:text-sm'>
+                  ≥ {l.level.toLocaleString()} pip
+                </div>
+                <div className='text-lg font-bold tabular-nums'>
+                  {l.count.toLocaleString()}
+                  <span className='ms-1 text-sm font-normal text-muted-foreground'>
+                    ไม้{l.pct === null ? '' : ` (${l.pct.toFixed(1)}%)`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </CardContent>
     </Card>
   )

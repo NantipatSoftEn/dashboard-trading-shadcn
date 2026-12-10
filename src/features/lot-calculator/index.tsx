@@ -4,14 +4,6 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -22,12 +14,16 @@ import { useSelectedAccount } from '@/features/accounts/data/selected-account'
 import { formatLots } from '@/features/trades/lib/format'
 import { LossChart } from './components/loss-chart'
 import { NumberField } from './components/number-field'
+import { StepTable } from './components/step-table'
 import { formatPoints, formatUsd } from './lib/format'
 import {
   calculateLots,
   DEFAULTS,
-  distanceForLoss,
   drawdownLevel,
+  estimateTarget,
+  formatCuts,
+  parseCuts,
+  type Cut,
   type DrawdownLevel,
 } from './lib/lot'
 import { buildLotSummary } from './lib/summary'
@@ -50,20 +46,40 @@ export function LotCalculator() {
     drag: search.drag ?? DEFAULTS.drag,
     gap: search.gap ?? DEFAULTS.gap,
   }
-  const result = calculateLots(inputs)
   const ddPct = search.dd ?? DEFAULTS.maxDrawdownPct
   const ddLimit = (capital * ddPct) / 100
-  const ddDistance = distanceForLoss(
-    ddLimit,
-    result.lotPerOrder,
-    inputs.orders,
-    inputs.gap
+  const maxLossPct = search.maxLoss ?? DEFAULTS.maxLossPct
+  const maxLossLimit = (capital * maxLossPct) / 100
+  const pointsPerDay = search.ppd ?? DEFAULTS.pointsPerDay
+  const targetPct = search.target ?? DEFAULTS.targetPct
+  const result = calculateLots(
+    { ...inputs, cuts: parseCuts(search.cuts) },
+    ddLimit
   )
+  const ddDistance = result.ddDistance
   const dragLevel = drawdownLevel(result.lossAtDrag, ddLimit)
+  const cutOver = result.cutLossAtDrag > maxLossLimit + 1e-9
+  const estimate = estimateTarget({
+    capital,
+    totalLot: result.totalLot,
+    pointsPerDay,
+    targetPct,
+    cutLoss: result.cutLossAtDrag,
+    start: thaiToday(),
+  })
 
-  const set = (key: keyof typeof inputs | 'dd', value: number) =>
+  const set = (
+    key: keyof typeof inputs | 'dd' | 'maxLoss' | 'ppd' | 'target',
+    value: number
+  ) =>
     navigate({
       search: (prev) => ({ ...prev, [key]: value }),
+      replace: true,
+    })
+
+  const setCuts = (cuts: Cut[]) =>
+    navigate({
+      search: (prev) => ({ ...prev, cuts: formatCuts(cuts) }),
       replace: true,
     })
 
@@ -79,7 +95,11 @@ export function LotCalculator() {
   const copySummary = async () => {
     const text = buildLotSummary({
       ...inputs,
+      cuts: result.cuts,
       ddPct,
+      maxLossPct,
+      pointsPerDay,
+      targetPct,
       balance,
       capitalTyped: search.capital !== undefined,
       now: new Date(),
@@ -123,7 +143,7 @@ export function LotCalculator() {
           <CardHeader>
             <CardTitle className='text-lg'>ตั้งค่า</CardTitle>
           </CardHeader>
-          <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
+          <CardContent className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7'>
             <NumberField
               id='capital'
               label='ทุน ($)'
@@ -173,6 +193,14 @@ export function LotCalculator() {
               step={5}
               onChange={(v) => set('dd', Math.min(100, v))}
             />
+            <NumberField
+              id='maxLoss'
+              label='Max loss (%)'
+              hint={`= ${formatUsd(maxLossLimit)} ที่ยอมตัดขาดทุนได้`}
+              value={maxLossPct}
+              step={1}
+              onChange={(v) => set('maxLoss', Math.min(100, v))}
+            />
           </CardContent>
         </Card>
 
@@ -195,6 +223,15 @@ export function LotCalculator() {
             </AlertDescription>
           </Alert>
         )}
+        {cutOver && (
+          <Alert variant='destructive'>
+            <AlertTriangle />
+            <AlertDescription>
+              ตัดขาดทุนไปแล้ว {formatUsd(result.cutLossAtDrag)} เกิน Max loss{' '}
+              {maxLossPct}% ({formatUsd(maxLossLimit)})
+            </AlertDescription>
+          </Alert>
+        )}
         {result.skippedOrders > 0 && (
           <Alert>
             <AlertTriangle />
@@ -206,7 +243,7 @@ export function LotCalculator() {
           </Alert>
         )}
 
-        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'>
+        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
           <SummaryCard
             label='Lot ทั้งหมด'
             value={formatLots(result.totalLot)}
@@ -218,9 +255,9 @@ export function LotCalculator() {
             note={`${inputs.orders} ไม้ · ใช้จริง ${formatLots(result.lotPerOrder * result.openedOrders)} lot`}
           />
           <SummaryCard
-            label={`ขาดทุนที่ ${formatPoints(inputs.drag)} จุด`}
+            label={`ขาดทุนลอยที่ ${formatPoints(inputs.drag)} จุด`}
             value={formatUsd(-result.lossAtDrag)}
-            note={`${lossAtDragPct.toFixed(1)}% ของทุน · เหลือ ${formatUsd(capital - result.lossAtDrag)}`}
+            note={`ลอย ${lossAtDragPct.toFixed(1)}% ของทุน · Equity ${formatUsd(capital - result.cutLossAtDrag - result.lossAtDrag)}`}
             negative={result.lossAtDrag > 0}
             level={dragLevel}
           />
@@ -239,12 +276,23 @@ export function LotCalculator() {
             negative={ddDistance !== null && ddDistance <= inputs.drag}
           />
           <SummaryCard
+            label={`ตัดขาดทุนแล้ว / Max loss ${maxLossPct}%`}
+            value={formatUsd(-result.cutLossAtDrag)}
+            note={
+              result.cuts.length === 0
+                ? `ยังไม่ได้ตัด · ตัดได้ถึง ${formatUsd(maxLossLimit)}`
+                : `ตัด ${result.cuts.length} ไม้ · ใช้ไป ${maxLossLimit > 0 ? ((result.cutLossAtDrag / maxLossLimit) * 100).toFixed(0) : '—'}% ของ ${formatUsd(maxLossLimit)}`
+            }
+            negative={result.cutLossAtDrag > 0}
+            level={cutOver ? 'over' : 'ok'}
+          />
+          <SummaryCard
             label='ทุนหมดเมื่อโดนลาก'
             value={wipeout === null ? '—' : `${formatPoints(wipeout)} จุด`}
             note={
               wipeout === null
                 ? 'ยังไม่มี lot เปิด'
-                : `ถ้าเปิดครบ ${inputs.orders} ไม้ตามระยะห่าง`
+                : `ถ้าเปิดครบ ${inputs.orders} ไม้ตามระยะห่าง${result.cuts.length ? ' (ไม่นับไม้ที่ตัด)' : ''}`
             }
             negative={wipeout !== null && wipeout <= inputs.drag}
           />
@@ -267,62 +315,84 @@ export function LotCalculator() {
         <Card className='gap-4'>
           <CardHeader>
             <CardTitle className='text-lg'>จำลองทีละขั้น</CardTitle>
+            <p className='text-sm text-muted-foreground'>
+              กดลูกศรหน้าแถวเพื่อเลือกไม้ แล้วกด &quot;ตัดขาดทุน&quot;
+              ขาดทุนของไม้ที่ตัดจะย้ายไปนับใน Max loss
+            </p>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>โดนลาก (จุด)</TableHead>
-                  <TableHead className='text-right'>ไม้ที่เปิด</TableHead>
-                  <TableHead className='text-right'>Lot รวม</TableHead>
-                  <TableHead className='text-right'>ขาดทุนลอย</TableHead>
-                  <TableHead className='text-right'>Equity</TableHead>
-                  <TableHead className='text-right'>% ของทุน</TableHead>
-                  <TableHead className='text-right'>เพดาน DD</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.steps.map((s) => {
-                  const level = drawdownLevel(s.loss, ddLimit)
-                  return (
-                    <TableRow
-                      key={s.distance}
-                      className={
-                        s.equity <= 0 || level === 'over'
-                          ? 'bg-red-500/10 hover:bg-red-500/15'
-                          : level === 'near'
-                            ? 'bg-amber-500/10 hover:bg-amber-500/15'
-                            : undefined
-                      }
-                    >
-                      <TableCell className='tabular-nums'>
-                        {formatPoints(s.distance)}
-                      </TableCell>
-                      <TableCell className='text-right tabular-nums'>
-                        {s.openOrders}
-                      </TableCell>
-                      <TableCell className='text-right tabular-nums'>
-                        {formatLots(s.openLots)}
-                      </TableCell>
-                      <TableCell
-                        className={`text-right tabular-nums ${s.loss > 0 ? 'text-red-600 dark:text-red-400' : ''}`}
-                      >
-                        {formatUsd(-s.loss)}
-                      </TableCell>
-                      <TableCell className='text-right tabular-nums'>
-                        {formatUsd(s.equity)}
-                      </TableCell>
-                      <TableCell className='text-right tabular-nums'>
-                        {s.lossPct.toFixed(1)}%
-                      </TableCell>
-                      <TableCell className='text-right'>
-                        <LevelBadge level={level} />
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <StepTable
+              result={result}
+              gap={inputs.gap}
+              ddLimit={ddLimit}
+              maxLossLimit={maxLossLimit}
+              onCutsChange={setCuts}
+            />
+          </CardContent>
+        </Card>
+        <Card className='gap-4'>
+          <CardHeader>
+            <CardTitle className='text-lg'>ประเมินวันถึงเป้ากำไร</CardTitle>
+          </CardHeader>
+          <CardContent className='grid gap-4'>
+            <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+              <NumberField
+                id='ppd'
+                label='กำไรต่อวัน (point)'
+                hint={`× Lot ทั้งหมด ${formatLots(result.totalLot)} = ${formatUsd(estimate.perDay)}/วัน`}
+                value={pointsPerDay}
+                step={100}
+                onChange={(v) => set('ppd', v)}
+              />
+              <NumberField
+                id='target'
+                label='เป้ากำไร (%)'
+                hint={`= ${formatUsd((capital * targetPct) / 100)} ของทุน`}
+                value={targetPct}
+                step={1}
+                onChange={(v) => set('target', v)}
+              />
+            </div>
+            <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+              <SummaryCard
+                label='เป้าที่ต้องทำ'
+                value={formatUsd(estimate.target)}
+                note={
+                  result.cutLossAtDrag > 0
+                    ? `${targetPct}% ของทุน + คืนขาดทุนที่ตัด ${formatUsd(result.cutLossAtDrag)}`
+                    : `${targetPct}% ของทุน`
+                }
+              />
+              <SummaryCard
+                label='กำไรต่อวัน'
+                value={formatUsd(estimate.perDay)}
+                note={`${estimate.perDayPct.toFixed(2)}% ของทุนต่อวัน`}
+              />
+              <SummaryCard
+                label='วันเทรดที่ต้องใช้'
+                value={
+                  estimate.tradingDays === null
+                    ? '—'
+                    : `${estimate.tradingDays} วัน`
+                }
+                note={
+                  estimate.tradingDays === null
+                    ? 'ไม่ถึงเป้าด้วยกำไรต่อวันนี้'
+                    : 'เป้า ÷ กำไรต่อวัน ปัดขึ้น'
+                }
+              />
+              <SummaryCard
+                label='คาดว่าถึงเป้า'
+                value={
+                  estimate.reachDate ? formatThaiDate(estimate.reachDate) : '—'
+                }
+                note={
+                  estimate.calendarDays === null
+                    ? 'ไม่ถึงเป้าด้วยกำไรต่อวันนี้'
+                    : `${estimate.calendarDays} วันตามปฏิทิน นับเฉพาะจันทร์–ศุกร์ เริ่มวันนี้`
+                }
+              />
+            </div>
           </CardContent>
         </Card>
       </Main>
@@ -364,18 +434,24 @@ const LEVEL_CARD: Record<DrawdownLevel, string> = {
   over: 'border-red-500/60 bg-red-500/10',
 }
 
-function LevelBadge({ level }: { level: DrawdownLevel }) {
-  if (level === 'over')
-    return (
-      <span className='text-xs font-semibold text-red-600 dark:text-red-400'>
-        เกินแล้ว
-      </span>
-    )
-  if (level === 'near')
-    return (
-      <span className='text-xs font-semibold text-amber-600 dark:text-amber-400'>
-        ใกล้เพดาน
-      </span>
-    )
-  return <span className='text-xs text-muted-foreground'>ปลอดภัย</span>
+/** Today's date in Thai time, at 00:00 UTC. */
+function thaiToday() {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+  })
+    .format(new Date())
+    .split('-')
+    .map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+
+const thaiDate = new Intl.DateTimeFormat('th-TH', {
+  timeZone: 'UTC',
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+})
+
+function formatThaiDate(date: Date) {
+  return thaiDate.format(date)
 }

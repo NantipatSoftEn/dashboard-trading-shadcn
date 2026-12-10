@@ -4,6 +4,7 @@
  */
 import { isMarketOpen, MARKETS } from '@/features/market-hours/lib/markets'
 import { type Phase, type PhaseBar } from './phases'
+import { type Setup } from './setups'
 
 export const TIMEFRAMES = ['M15', 'H1', 'H4', 'D1', 'W1', 'MN1'] as const
 export type Timeframe = (typeof TIMEFRAMES)[number]
@@ -391,7 +392,19 @@ function isoBarTime(display: number) {
   return new Date(display * 1000).toISOString().slice(0, 16).replace('T', ' ')
 }
 
-export function toCsv(rows: CandleRow[], digits: number, mode: TimeMode) {
+/** "buy_tp_1650", "sell_sl_-320", "buy_open_85" or "" */
+export function setupLabel(s: Setup | undefined) {
+  if (!s) return ''
+  return `${s.side}_${s.outcome}_${s.points.toFixed(0)}`
+}
+
+export function toCsv(
+  rows: CandleRow[],
+  digits: number,
+  mode: TimeMode,
+  /** 8-rule setups by entry bar; adds a setup column */
+  setupAt?: Map<number, Setup>
+) {
   const head = [
     mode === 'thai' ? 'time_thai' : 'time_server',
     'time_utc',
@@ -410,6 +423,7 @@ export function toCsv(rows: CandleRow[], digits: number, mode: TimeMode) {
     'sessions',
     'patterns',
     'phase',
+    ...(setupAt ? ['setup_8'] : []),
   ]
   const lines = rows.map((r) =>
     [
@@ -430,6 +444,7 @@ export function toCsv(rows: CandleRow[], digits: number, mode: TimeMode) {
       r.sessions.join('|'),
       r.patterns.join('|'),
       phaseLabel(r.phase),
+      ...(setupAt ? [setupLabel(setupAt.get(r.index))] : []),
     ].join(',')
   )
   return [head.join(','), ...lines].join('\n')

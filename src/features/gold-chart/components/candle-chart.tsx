@@ -6,7 +6,9 @@ import {
   createSeriesMarkers,
   CrosshairMode,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
+  LineStyle,
   type ISeriesMarkersPluginApi,
   type SeriesMarker,
   type Time,
@@ -24,6 +26,14 @@ const INITIAL_BARS = 150
 
 export type ChartMarker = SeriesMarker<Time>
 
+/** Horizontal price line with a label on the price scale */
+export type ChartPriceLine = {
+  price: number
+  color: string
+  title: string
+  dashed?: boolean
+}
+
 type CandleChartProps = {
   rows: CandleRow[]
   tf: Timeframe
@@ -32,6 +42,7 @@ type CandleChartProps = {
   /** Resets the zoom when it changes (symbol + timeframe) */
   viewKey: string
   markers: ChartMarker[]
+  priceLines?: ChartPriceLine[]
   /** Price delivery phases drawn behind the candles (null = none) */
   phases: PhaseResult | null
   showPhases: boolean
@@ -52,6 +63,7 @@ export function CandleChart({
   point,
   viewKey,
   markers,
+  priceLines,
   phases,
   showPhases,
   selectedIndex,
@@ -187,6 +199,24 @@ export function CandleChart({
     all.sort((a, b) => (a.time as number) - (b.time as number))
     markersRef.current?.setMarkers(all)
   }, [markers, selectedIndex, rows])
+
+  // Lines of the selected 8-rule setup (level, entry, SL, TP)
+  const linesRef = useRef<IPriceLine[]>([])
+  useEffect(() => {
+    const series = seriesRef.current
+    if (!series) return
+    for (const l of linesRef.current) series.removePriceLine(l)
+    linesRef.current = (priceLines ?? []).map((l) =>
+      series.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: l.title,
+        lineWidth: 1,
+        lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        axisLabelVisible: true,
+      })
+    )
+  }, [priceLines])
 
   // The table asked to show a bar: centre it, keep the zoom
   useEffect(() => {

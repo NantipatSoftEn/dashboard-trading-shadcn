@@ -223,6 +223,8 @@ export type CandleRow = Candle & {
   patterns: Pattern[]
   /** Price delivery phase (null when phases were not computed) */
   phase: PhaseBar | null
+  /** High past +3 SD (1), low past -3 SD (-1), neither (0), not computed (null) */
+  sdExtreme: -1 | 0 | 1 | null
 }
 
 export function displayTime(c: Candle, tf: Timeframe, mode: TimeMode) {
@@ -236,7 +238,9 @@ export function buildRows(
   point: number,
   mode: TimeMode,
   /** From detectPhases(), same order as candles */
-  phases?: PhaseBar[]
+  phases?: PhaseBar[],
+  /** From sdExtremes(), same order as candles */
+  extremes?: (-1 | 0 | 1)[]
 ): CandleRow[] {
   const intraday = isIntraday(tf)
   const pts = (v: number) => v / point
@@ -255,6 +259,7 @@ export function buildRows(
       sessions: intraday ? barSessions(c.utc) : [],
       patterns: candlePatterns(c, prev),
       phase: phases?.[i] ?? null,
+      sdExtreme: extremes?.[i] ?? null,
     }
   })
 }
@@ -289,6 +294,8 @@ export type CandleFilters = {
   directions: Direction[]
   /** Price delivery phases (any of them) */
   phases?: Phase[]
+  /** Bars past +3 SD (1) and/or -3 SD (-1) */
+  sdExtremes?: (-1 | 1)[]
   /** Only bars with these indexes (chart's visible range) */
   indexRange?: [number, number]
 }
@@ -316,6 +323,8 @@ export function filterRows(rows: CandleRow[], f: CandleFilters) {
     if (f.patterns.length && !f.patterns.some((p) => r.patterns.includes(p)))
       return false
     if (f.phases?.length && !(r.phase && f.phases.includes(r.phase.phase)))
+      return false
+    if (f.sdExtremes?.length && !f.sdExtremes.includes(r.sdExtreme as -1 | 1))
       return false
     return true
   })
@@ -423,6 +432,7 @@ export function toCsv(
     'sessions',
     'patterns',
     'phase',
+    'sd_extreme',
     ...(setupAt ? ['setup_8'] : []),
   ]
   const lines = rows.map((r) =>
@@ -444,6 +454,7 @@ export function toCsv(
       r.sessions.join('|'),
       r.patterns.join('|'),
       phaseLabel(r.phase),
+      r.sdExtreme === 1 ? '+3' : r.sdExtreme === -1 ? '-3' : '',
       ...(setupAt ? [setupLabel(setupAt.get(r.index))] : []),
     ].join(',')
   )

@@ -42,9 +42,11 @@ import {
   CandleChart,
   type ChartMarker,
   type ChartPriceLine,
+  SD_COLOR,
 } from './components/candle-chart'
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
+import { ROUND_COLOR } from './components/round-primitive'
 import { VWAP_COLOR } from './components/vwap-primitive'
 import { useCandles, usePriceSource } from './data/queries'
 import {
@@ -76,6 +78,19 @@ import {
   type PhaseParams,
   PHASES,
 } from './lib/phases'
+import {
+  DEFAULT_ROUND_SETTINGS,
+  ROUND_STEPS,
+  type RoundSettings,
+} from './lib/round-numbers'
+import {
+  computeSdBands,
+  DEFAULT_SD_SETTINGS,
+  SD_BANDS,
+  SD_MIN_LENGTH,
+  type SdSettings,
+  sdExtremes,
+} from './lib/sd-bands'
 import {
   DEFAULT_SETUP_PARAMS,
   detectSetups,
@@ -142,6 +157,45 @@ function loadVwapSettings(): VwapSettings {
     return DEFAULT_VWAP_SETTINGS
   }
 }
+
+const SD_STORAGE_KEY = 'gold-chart.sd'
+
+function loadSdSettings(): SdSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SD_STORAGE_KEY) ?? '{}')
+    const length = Number(saved.length)
+    return {
+      show: saved.show ?? DEFAULT_SD_SETTINGS.show,
+      length:
+        Number.isFinite(length) && length >= SD_MIN_LENGTH
+          ? Math.round(length)
+          : DEFAULT_SD_SETTINGS.length,
+      bands: Array.isArray(saved.bands)
+        ? SD_BANDS.filter((b) => saved.bands.includes(b))
+        : DEFAULT_SD_SETTINGS.bands,
+    }
+  } catch {
+    return DEFAULT_SD_SETTINGS
+  }
+}
+
+const ROUND_STORAGE_KEY = 'gold-chart.round'
+
+function loadRoundSettings(): RoundSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROUND_STORAGE_KEY) ?? '{}')
+    return {
+      show: saved.show ?? DEFAULT_ROUND_SETTINGS.show,
+      step: ROUND_STEPS.includes(saved.step)
+        ? saved.step
+        : DEFAULT_ROUND_SETTINGS.step,
+    }
+  } catch {
+    return DEFAULT_ROUND_SETTINGS
+  }
+}
+
+const SD_MARKER_COLOR = '#ea580c'
 
 const SETUP_STORAGE_KEY = 'gold-chart.setups'
 
@@ -396,6 +450,24 @@ export function GoldChart() {
       return merged
     })
   }
+  const [sdSettings, setSdSettings] = useState(loadSdSettings)
+  const updateSdSettings = (next: Partial<SdSettings>) => {
+    setSdSettings((cur) => {
+      const merged = { ...cur, ...next }
+      localStorage.setItem(SD_STORAGE_KEY, JSON.stringify(merged))
+      return merged
+    })
+  }
+  const showSd = sdSettings.show
+  const [roundSettings, setRoundSettings] = useState(loadRoundSettings)
+  const updateRoundSettings = (next: Partial<RoundSettings>) => {
+    setRoundSettings((cur) => {
+      const merged = { ...cur, ...next }
+      localStorage.setItem(ROUND_STORAGE_KEY, JSON.stringify(merged))
+      return merged
+    })
+  }
+  const [roundShown, setRoundShown] = useState<number | null>(null)
   const [setupFilter, setSetupFilter] = useState<SetupSide[]>([])
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
@@ -432,10 +504,45 @@ export function GoldChart() {
         : null,
     [candles.data, vwapSettings.show, vwapSettings.bands, vwapPeriod]
   )
-  const rows = useMemo(
-    () => buildRows(candles.data ?? [], tf, point, mode, phases.bars),
-    [candles.data, tf, point, mode, phases]
+  const sdPoints = useMemo(
+    () =>
+      showSd && candles.data?.length
+        ? computeSdBands(candles.data, sdSettings.length)
+        : null,
+    [candles.data, showSd, sdSettings.length]
   )
+  const sd = useMemo(
+    () =>
+      sdPoints
+        ? {
+            points: sdPoints,
+            bands: sdSettings.bands,
+            length: sdSettings.length,
+          }
+        : null,
+    [sdPoints, sdSettings.bands, sdSettings.length]
+  )
+  const rows = useMemo(
+    () =>
+      buildRows(
+        candles.data ?? [],
+        tf,
+        point,
+        mode,
+        phases.bars,
+        sdPoints ? sdExtremes(candles.data ?? [], sdPoints) : undefined
+      ),
+    [candles.data, tf, point, mode, phases, sdPoints]
+  )
+  const sdExtremeCount = useMemo(() => {
+    let up = 0
+    let down = 0
+    for (const r of rows) {
+      if (r.sdExtreme === 1) up++
+      else if (r.sdExtreme === -1) down++
+    }
+    return { up, down }
+  }, [rows])
 
   const setups = useMemo(
     () =>
@@ -456,9 +563,10 @@ export function GoldChart() {
       filterRows(rows, {
         ...filters,
         sessions: isIntraday(tf) ? filters.sessions : [],
+        sdExtremes: showSd ? filters.sdExtremes : [],
         indexRange: follow && visible ? visible : undefined,
       }).reverse(),
-    [rows, filters, follow, visible, tf]
+    [rows, filters, follow, visible, tf, showSd]
   )
   const filtered = useMemo(
     () =>
@@ -578,9 +686,27 @@ export function GoldChart() {
     if (activeSetup) list.push(...stepMarkers(activeSetup, rows))
     return list
   }, [showSetups, setups, rows, activeSetup])
+  // Dots on bars that stretched past ±3 SD
+  const sdMarkers = useMemo<ChartMarker[]>(
+    () =>
+      rows.flatMap((r) =>
+        r.sdExtreme
+          ? [
+              {
+                time: r.display as UTCTimestamp,
+                position: r.sdExtreme > 0 ? 'aboveBar' : 'belowBar',
+                shape: 'circle',
+                size: 0.5,
+                color: SD_MARKER_COLOR,
+              } satisfies ChartMarker,
+            ]
+          : []
+      ),
+    [rows]
+  )
   const allMarkers = useMemo(
-    () => [...markers, ...setupMarkers],
-    [markers, setupMarkers]
+    () => [...markers, ...setupMarkers, ...sdMarkers],
+    [markers, setupMarkers, sdMarkers]
   )
   const setupLines = useMemo<ChartPriceLine[]>(() => {
     if (!showSetups || !activeSetup) return []
@@ -623,6 +749,7 @@ export function GoldChart() {
     filters.patterns.length > 0 ||
     filters.directions.length > 0 ||
     (filters.phases?.length ?? 0) > 0 ||
+    (showSd && (filters.sdExtremes?.length ?? 0) > 0) ||
     setupFilter.length > 0 ||
     (isIntraday(tf) && filters.sessions.length > 0)
 
@@ -996,6 +1123,134 @@ export function GoldChart() {
                 </div>
                 <div className='flex items-center gap-2'>
                   <Switch
+                    id='show-sd'
+                    checked={showSd}
+                    onCheckedChange={(v) => {
+                      updateSdSettings({ show: v })
+                      if (!v) updateFilters({ sdExtremes: [] })
+                    }}
+                  />
+                  <Label htmlFor='show-sd' className='text-sm font-normal'>
+                    SD
+                    {showSd && (
+                      <span className='text-muted-foreground'>
+                        {' '}
+                        (MA{sdSettings.length})
+                      </span>
+                    )}
+                  </Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        className='size-7'
+                        aria-label='ตั้งค่าเส้น SD'
+                      >
+                        <SlidersHorizontal className='size-4' />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align='end' className='w-80'>
+                      <div className='flex flex-col gap-3'>
+                        <div>
+                          <p className='text-sm font-medium'>
+                            ตั้งค่าเส้น Standard Deviation
+                          </p>
+                          <p className='text-xs text-muted-foreground'>
+                            ค่าเฉลี่ยราคาปิด N แท่ง ± k × SD ของราคาปิด N
+                            แท่งเดียวกัน · ตามสถิติ ±1/±2/±3 SD ครอบคลุม
+                            68.2/95.4/99.7% · จุดสีส้มบนแท่ง = High/Low ทะลุ ±3
+                            SD
+                          </p>
+                        </div>
+                        <div className='flex items-center justify-between gap-3'>
+                          <Label
+                            htmlFor='sd-length'
+                            className='text-xs font-normal'
+                          >
+                            จำนวนแท่ง (N)
+                          </Label>
+                          <Input
+                            id='sd-length'
+                            type='number'
+                            className='h-8 w-20'
+                            step={1}
+                            min={SD_MIN_LENGTH}
+                            value={sdSettings.length}
+                            onChange={(e) => {
+                              const v = Math.round(Number(e.target.value))
+                              if (!Number.isFinite(v) || v < SD_MIN_LENGTH)
+                                return
+                              updateSdSettings({ length: v })
+                            }}
+                          />
+                        </div>
+                        <div className='flex flex-col gap-1.5'>
+                          <span className='text-xs'>เส้นที่แสดง</span>
+                          <div className='flex flex-wrap gap-1'>
+                            {SD_BANDS.map((b) => (
+                              <Chip
+                                key={b}
+                                active={sdSettings.bands.includes(b)}
+                                onClick={() =>
+                                  updateSdSettings({
+                                    bands: sdSettings.bands.includes(b)
+                                      ? sdSettings.bands.filter((x) => x !== b)
+                                      : SD_BANDS.filter(
+                                          (x) =>
+                                            x === b ||
+                                            sdSettings.bands.includes(x)
+                                        ),
+                                  })
+                                }
+                              >
+                                ±{b} SD
+                              </Chip>
+                            ))}
+                          </div>
+                        </div>
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          onClick={() =>
+                            updateSdSettings({
+                              length: DEFAULT_SD_SETTINGS.length,
+                              bands: DEFAULT_SD_SETTINGS.bands,
+                            })
+                          }
+                        >
+                          ค่าเริ่มต้น
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className='flex items-center gap-2'>
+                  <Switch
+                    id='show-round'
+                    checked={roundSettings.show}
+                    onCheckedChange={(v) => updateRoundSettings({ show: v })}
+                  />
+                  <Label htmlFor='show-round' className='text-sm font-normal'>
+                    Round
+                  </Label>
+                  <div className='flex gap-1'>
+                    {ROUND_STEPS.map((st) => (
+                      <Chip
+                        key={st}
+                        active={roundSettings.show && roundSettings.step === st}
+                        onClick={() =>
+                          updateRoundSettings({ show: true, step: st })
+                        }
+                        title={`เส้นทุก $${st}`}
+                      >
+                        {st}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+                <div className='flex items-center gap-2'>
+                  <Switch
                     id='show-trades'
                     checked={showTrades}
                     onCheckedChange={setShowTrades}
@@ -1066,6 +1321,9 @@ export function GoldChart() {
                 phases={phases}
                 showPhases={showPhases}
                 vwap={vwap}
+                sd={sd}
+                roundStep={roundSettings.show ? roundSettings.step : null}
+                onRoundStep={setRoundShown}
                 selectedIndex={selected}
                 scrollTo={scrollTo}
                 onSelect={onChartSelect}
@@ -1106,6 +1364,34 @@ export function GoldChart() {
                   <span>
                     เส้นเทา = {vwap.bands.map((b) => `±${b}`).join(', ')} SD
                     {vwap.bands.includes(1) && ' · พื้นจาง = ช่วง ±1 SD'}
+                  </span>
+                )}
+              </div>
+            )}
+            {(sd || roundSettings.show) && (
+              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+                {sd && (
+                  <span className='flex items-center gap-1.5'>
+                    <span
+                      className='inline-block h-0.5 w-4 rounded'
+                      style={{ background: SD_COLOR }}
+                    />
+                    MA{sd.length} {sd.bands.map((b) => `±${b}`).join(', ')} SD ·
+                    จุดส้ม = ทะลุ ±3 SD ({sdExtremeCount.up} บน /{' '}
+                    {sdExtremeCount.down} ล่าง จาก{' '}
+                    {rows.length.toLocaleString('en-US')} แท่ง)
+                  </span>
+                )}
+                {roundSettings.show && (
+                  <span className='flex items-center gap-1.5'>
+                    <span
+                      className='inline-block h-0.5 w-4 rounded'
+                      style={{ background: ROUND_COLOR }}
+                    />
+                    Round ทุก ${roundSettings.step} · x00 หนาสุด, x50 กลาง
+                    {roundShown !== null &&
+                      roundShown > roundSettings.step &&
+                      ` · ซูมออกมาก แสดงทุก $${roundShown}`}
                   </span>
                 )}
               </div>
@@ -1275,6 +1561,35 @@ export function GoldChart() {
               </Tooltip>
             ))}
           </div>
+          {showSd && (
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='w-20 text-sm text-muted-foreground'>
+                เกิน SD
+              </span>
+              {([1, -1] as const).map((side) => (
+                <Chip
+                  key={side}
+                  active={filters.sdExtremes?.includes(side) ?? false}
+                  onClick={() =>
+                    updateFilters({
+                      sdExtremes: toggle(filters.sdExtremes ?? [], side),
+                    })
+                  }
+                  title={
+                    side > 0
+                      ? 'High ทะลุ +3 SD ของแท่งนั้น'
+                      : 'Low ทะลุ −3 SD ของแท่งนั้น'
+                  }
+                >
+                  <span
+                    className='size-2 rounded-full'
+                    style={{ backgroundColor: SD_MARKER_COLOR }}
+                  />
+                  {side > 0 ? 'ทะลุ +3 SD' : 'ทะลุ −3 SD'}
+                </Chip>
+              ))}
+            </div>
+          )}
           {showSetups && (
             <div className='flex flex-wrap items-center gap-2'>
               <span className='w-20 text-sm text-muted-foreground'>
@@ -1407,6 +1722,7 @@ export function GoldChart() {
         <CandleTable
           rows={filtered}
           setupAt={showSetups ? setupAt : undefined}
+          showSd={showSd}
           tf={tf}
           mode={mode}
           digits={digits}

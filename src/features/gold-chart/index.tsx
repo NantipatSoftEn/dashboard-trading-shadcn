@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { type UTCTimestamp } from 'lightweight-charts'
 import {
   AlertTriangle,
@@ -781,6 +781,12 @@ export function GoldChart() {
                             ATR(14) ของแต่ละ TF · เข้าที่ราคาปิดแท่งข้อ 8 · SL
                             ใต้ไส้แท่งข้อ 8 · TP ก่อนถึงเส้นต้านถัดไป
                           </p>
+                          <Link
+                            to='/entry-rules'
+                            className='text-xs underline underline-offset-2'
+                          >
+                            ดูคำอธิบายกฎ 8 ข้อพร้อมรูป
+                          </Link>
                         </div>
                         {SETUP_FIELDS.map((f) => (
                           <div

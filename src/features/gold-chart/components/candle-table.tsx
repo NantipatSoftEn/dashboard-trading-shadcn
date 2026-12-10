@@ -19,10 +19,12 @@ import {
   type CandleRow,
   formatBarTime,
   PATTERN_INFO,
+  phaseLabel,
   SESSION_INFO,
   type Timeframe,
   type TimeMode,
 } from '../lib/candles'
+import { PHASE_INFO, phaseColor } from '../lib/phases'
 
 export const PAGE_SIZE = 50
 
@@ -105,6 +107,7 @@ export function CandleTable({
               <Head tip='Close เทียบกับ Close ของแท่งก่อนหน้า'>%</Head>
               <Head tip='จำนวน tick ในแท่ง (Tick volume ของ MT5)'>Vol</Head>
               <Head tip='Spread ตอนเปิดแท่ง เป็น points'>Spread</Head>
+              <TableHead>Phase</TableHead>
               <TableHead>Session</TableHead>
               <TableHead>รูปแบบ</TableHead>
             </TableRow>
@@ -113,7 +116,7 @@ export function CandleTable({
             {shown.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={14}
+                  colSpan={15}
                   className='h-24 text-center text-muted-foreground'
                 >
                   ไม่มีแท่งที่ตรงกับตัวกรอง
@@ -191,6 +194,30 @@ export function CandleTable({
                       {r.volume.toLocaleString('en-US')}
                     </TableCell>
                     <TableCell className='text-end'>{r.spread}</TableCell>
+                    <TableCell>
+                      {r.phase && (
+                        <span
+                          title={phaseLabel(r.phase)}
+                          className='inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap'
+                          style={{
+                            backgroundColor: `${phaseColor(r.phase)}26`,
+                          }}
+                        >
+                          {PHASE_INFO[r.phase.phase].label}
+                          {r.phase.dir !== 0 && (
+                            <span
+                              className={
+                                r.phase.dir > 0
+                                  ? 'text-green-700 dark:text-green-400'
+                                  : 'text-red-700 dark:text-red-400'
+                              }
+                            >
+                              {r.phase.dir > 0 ? '▲' : '▼'}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <div className='flex gap-1'>
                         {r.sessions.map((s) => (

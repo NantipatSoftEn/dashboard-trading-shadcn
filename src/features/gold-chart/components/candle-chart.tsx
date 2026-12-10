@@ -14,6 +14,8 @@ import {
 } from 'lightweight-charts'
 import { useTheme } from '@/context/theme-provider'
 import { type CandleRow, isIntraday, type Timeframe } from '../lib/candles'
+import { type PhaseResult } from '../lib/phases'
+import { PhasePrimitive } from './phase-primitive'
 
 const UP = '#16a34a'
 const DOWN = '#dc2626'
@@ -29,6 +31,9 @@ type CandleChartProps = {
   /** Resets the zoom when it changes (symbol + timeframe) */
   viewKey: string
   markers: ChartMarker[]
+  /** Price delivery phases drawn behind the candles (null = none) */
+  phases: PhaseResult | null
+  showPhases: boolean
   selectedIndex: number | null
   /** Set when the table asked to show a bar, so the chart scrolls to it */
   scrollTo: { index: number; nonce: number } | null
@@ -44,6 +49,8 @@ export function CandleChart({
   point,
   viewKey,
   markers,
+  phases,
+  showPhases,
   selectedIndex,
   scrollTo,
   onSelect,
@@ -55,6 +62,7 @@ export function CandleChart({
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
+  const phasesRef = useRef<PhasePrimitive | null>(null)
   const shownKey = useRef<string | null>(null)
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
   useEffect(() => {
@@ -80,6 +88,9 @@ export function CandleChart({
     chartRef.current = chart
     seriesRef.current = series
     markersRef.current = createSeriesMarkers(series, [])
+    const phasePrimitive = new PhasePrimitive()
+    series.attachPrimitive(phasePrimitive)
+    phasesRef.current = phasePrimitive
 
     chart.subscribeClick((p) => {
       if (p.logical === undefined || p.logical === null) return
@@ -98,6 +109,7 @@ export function CandleChart({
       chartRef.current = null
       seriesRef.current = null
       markersRef.current = null
+      phasesRef.current = null
     }
   }, [])
 
@@ -147,6 +159,13 @@ export function CandleChart({
       })
     }
   }, [rows, viewKey])
+
+  useEffect(() => {
+    phasesRef.current?.setData(phases)
+  }, [phases])
+  useEffect(() => {
+    phasesRef.current?.setVisible(showPhases)
+  }, [showPhases])
 
   // Trade arrows plus a marker on the selected bar
   useEffect(() => {

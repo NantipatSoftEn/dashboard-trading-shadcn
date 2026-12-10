@@ -10,6 +10,7 @@ import {
   summarize,
   toCsv,
 } from './candles'
+import { type PhaseBar } from './phases'
 
 const c = (
   open: number,
@@ -129,6 +130,25 @@ describe('rows, filters and output', () => {
   it('finds the bar a trade time falls in', () => {
     expect(barIndexAt(candles, t0 + 3700)).toBe(1)
     expect(barIndexAt(candles, t0 - 1)).toBe(-1)
+  })
+
+  it('filters by price delivery phase and writes it to CSV', () => {
+    const phases: PhaseBar[] = [
+      { phase: 'consolidation', dir: 0 },
+      { phase: 'expansion', dir: 1 },
+      { phase: 'retracement', dir: -1 },
+    ]
+    const base = { sessions: [], patterns: [], directions: [] }
+    const rows = buildRows(candles, 'H1', 0.01, 'thai', phases)
+    expect(filterRows(rows, { ...base, phases: ['expansion'] })).toHaveLength(1)
+    expect(
+      filterRows(rows, { ...base, phases: ['consolidation', 'retracement'] })
+    ).toHaveLength(2)
+    expect(buildRows(candles, 'H1', 0.01, 'thai')[0].phase).toBeNull()
+    const lines = toCsv(rows, 2, 'thai').split('\n')
+    expect(lines[0].endsWith(',patterns,phase')).toBe(true)
+    expect(lines[2].endsWith(',expansion_up')).toBe(true)
+    expect(lines[3].endsWith(',retracement_down')).toBe(true)
   })
 
   it('writes CSV with a header row', () => {

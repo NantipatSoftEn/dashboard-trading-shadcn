@@ -1,3 +1,4 @@
+import { toDayKey } from '@/features/calendar/lib/daily'
 import { type Position } from '@/features/trades/data/types'
 import { tradePoints } from '@/features/trades/lib/pips'
 
@@ -37,7 +38,9 @@ export function balanceHistory(
   cashFlows: CashFlow[],
   currentBalance: number,
   /** Only trades closed at or after this instant (UTC ms) are charted; null = all */
-  from: number | null = null
+  from: number | null = null,
+  /** Stop charting at this instant (UTC ms, exclusive); null = up to now */
+  to: number | null = null
 ): BalanceHistory {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
   let balance =
@@ -67,6 +70,7 @@ export function balanceHistory(
   let maxDdMoney = 0
 
   for (const e of events) {
+    if (to !== null && e.t >= to) break
     const inRange = from === null || e.t >= from
     if (inRange && peak === null) {
       peak = balance
@@ -113,6 +117,55 @@ function erf(x: number) {
 
 type Extreme = { value: number; time: string | null } | null
 
+export type DailyDrawdown = {
+  /** Thai day 'YYYY-MM-DD' of the close times */
+  day: string
+  /** Deepest fall below the day's running peak, in money (0 or negative) */
+  money: number
+  /** Same, in percent of that peak (0 or negative); null if the balance is unknown */
+  pct: number | null
+}
+
+/**
+ * Drawdown inside each Thai day from closed trades only (floating loss of open trades is
+ * not in MT5 history). Each day starts at its opening balance as the peak; the balance then
+ * moves by each trade's net profit in close order.
+ */
+export function dailyDrawdowns(
+  closed: Position[],
+  around: BalanceHistory['around']
+): DailyDrawdown[] {
+  const byDay = new Map<string, Position[]>()
+  for (const p of closed) {
+    if (!p.close_time) continue
+    const key = toDayKey(p.close_time)
+    const list = byDay.get(key) ?? []
+    list.push(p)
+    byDay.set(key, list)
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, ps]) => {
+      ps.sort((a, b) => Date.parse(a.close_time!) - Date.parse(b.close_time!))
+      const open = around.get(ps[0].position_id)?.before ?? null
+      let cum = 0
+      let peakCum = 0
+      let money = 0
+      let pct: number | null = open === null ? null : 0
+      for (const p of ps) {
+        cum += p.net_profit
+        peakCum = Math.max(peakCum, cum)
+        const dd = cum - peakCum
+        money = Math.min(money, dd)
+        if (pct !== null && open !== null) {
+          const peak = open + peakCum
+          pct = Math.min(pct, peak > 0 ? (dd / peak) * 100 : 0)
+        }
+      }
+      return { day, money, pct }
+    })
+}
+
 export type AdvancedStats = {
   trades: number
   wins: number
@@ -145,6 +198,12 @@ export type AdvancedStats = {
   ahpr: number | null
   /** Geometric mean holding-period return per trade, % */
   ghpr: number | null
+  /** Mean of each trading day's drawdown (0 or negative); days without a dip count as 0 */
+  avgDailyDdMoney: number | null
+  avgDailyDdPct: number | null
+  /** Deepest single-day drawdown */
+  maxDailyDd: DailyDrawdown | null
+  tradingDays: number
 }
 
 /** Myfxbook-style statistics over closed trades (net of commission, swap and fee). */
@@ -221,6 +280,13 @@ export function computeAdvancedStats(
   const grossProfit = sum(winners.map((p) => p.net_profit))
   const grossLoss = sum(losers.map((p) => p.net_profit))
   const allPts = pts(byClose)
+  const daily = dailyDrawdowns(byClose, around)
+  const dailyPct = daily
+    .map((d) => d.pct)
+    .filter((v): v is number => v !== null)
+  let maxDailyDd: DailyDrawdown | null = null
+  for (const d of daily)
+    if (!maxDailyDd || d.money < maxDailyDd.money) maxDailyDd = d
 
   return {
     trades: n,
@@ -257,5 +323,9 @@ export function computeAdvancedStats(
     expectancyMoney,
     ahpr,
     ghpr,
+    avgDailyDdMoney: mean(daily.map((d) => d.money)),
+    avgDailyDdPct: mean(dailyPct),
+    maxDailyDd,
+    tradingDays: daily.length,
   }
 }

@@ -17,6 +17,18 @@ const lotCalculatorSearchSchema = z.object({
   gap: positive,
   /** Max drawdown the trader accepts, in % of capital (default 30) */
   dd: z.coerce.number().positive().max(100).optional().catch(undefined),
+  /** Max loss the trader accepts from cutting orders, in % of capital (default 10) */
+  maxLoss: z.coerce.number().positive().max(100).optional().catch(undefined),
+  /** Profit points per trading day for the target estimate (default 500) */
+  ppd: positive,
+  /** Profit target in % of capital (default 10) */
+  target: positive,
+  /** Cut orders as "order@distance" pairs, order counted from 1: "1@5000,2@7500" */
+  cuts: z
+    .string()
+    .regex(/^\d+@\d+(\.\d+)?(,\d+@\d+(\.\d+)?)*$/)
+    .optional()
+    .catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/lot-calculator/')({

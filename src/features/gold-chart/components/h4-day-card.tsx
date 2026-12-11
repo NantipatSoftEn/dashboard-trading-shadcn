@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { useMemo } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -10,11 +9,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { type Candle } from '../lib/candles'
 import {
   dayHistory,
@@ -23,24 +17,10 @@ import {
   thaiOffsetHours,
 } from '../lib/day-slots'
 import { type Group } from '../lib/groups'
-import { rangeBounds } from '../lib/runs'
-import { pct } from '../lib/weekdays'
+import { type PhaseBar } from '../lib/phases'
+import { pct, type StatsScope } from '../lib/weekdays'
 import { GroupHistory, type GroupFilter } from './group-history'
-
-const RANGES = ['all', '10y', '5y', '1y'] as const
-type Range = (typeof RANGES)[number]
-const RANGE_LABEL: Record<Range, string> = {
-  all: 'ทั้งหมด',
-  '10y': '10 ปี',
-  '5y': '5 ปี',
-  '1y': '1 ปี',
-}
-const STORAGE_KEY = 'gold-chart.h4-day'
-
-function loadRange(): Range {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  return RANGES.includes(saved as Range) ? (saved as Range) : 'all'
-}
+import { HeadTip } from './head-tip'
 
 const LAST = H4_SLOTS - 1
 // High/Low filters count complete days only, like the "เป็น High/Low วัน" columns
@@ -88,22 +68,14 @@ function cellTone(v: number | null, max: number | null) {
     : ''
 }
 
-function HeadTip({ label, tip }: { label: string; tip: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
-        {label}
-      </TooltipTrigger>
-      <TooltipContent className='max-w-72'>{tip}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 export function H4DayCard({
   candles,
   point,
   loading,
   onPick,
+  scope,
+  phaseOf,
+  phaseFiltered,
 }: {
   /** H4 bars, oldest first */
   candles: Candle[]
@@ -111,16 +83,20 @@ export function H4DayCard({
   loading: boolean
   /** Index of the clicked day's first H4 bar in candles */
   onPick: (index: number) => void
+  /** Time range and phase filter of the page */
+  scope: StatsScope
+  /** H4 phase each bar is counted under */
+  phaseOf?: (index: number) => PhaseBar | null
+  /** A phase filter is on */
+  phaseFiltered?: boolean
 }) {
-  const [range, setRange] = useState<Range>(loadRange)
   const data = useMemo(() => {
     if (!candles.length) return null
-    const [from] = rangeBounds(range, candles[candles.length - 1].server)
     return {
-      ...slotStats(candles, point, from),
-      history: dayHistory(candles, point, from),
+      ...slotStats(candles, point, scope),
+      history: dayHistory(candles, point, scope),
     }
-  }, [candles, point, range])
+  }, [candles, point, scope])
   // Thai time of each slot, from the broker's current offset (changes with DST)
   const thai = candles.length ? thaiOffsetHours(candles[candles.length - 1]) : 5
   const slotLabel = (s: number) => `${hh(s * 4)} (${hh(s * 4 + thai)} ไทย)`
@@ -153,24 +129,6 @@ export function H4DayCard({
               {data && ` · ${n(data.days)} วัน`}
             </p>
           </div>
-          <div className='flex flex-wrap gap-2'>
-            {RANGES.map((r) => (
-              <Button
-                key={r}
-                type='button'
-                size='sm'
-                variant={range === r ? 'default' : 'outline'}
-                aria-pressed={range === r}
-                className='h-8 px-3'
-                onClick={() => {
-                  setRange(r)
-                  localStorage.setItem(STORAGE_KEY, r)
-                }}
-              >
-                {RANGE_LABEL[r]}
-              </Button>
-            ))}
-          </div>
         </div>
 
         {loading || !data ? (
@@ -186,7 +144,12 @@ export function H4DayCard({
                       tip='เวลาเปิดแท่งตามโบรกเกอร์ (ในวงเล็บคือเวลาไทยตอนนี้ ซึ่งเลื่อน 1 ชั่วโมงตามเวลาออมแสงของโบรกเกอร์)'
                     />
                   </TableHead>
-                  <TableHead className='text-right'>จำนวน</TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='จำนวน'
+                      tip='จำนวนแท่ง H4 ของช่วงนั้นในช่วงเวลาที่เลือก · ถ้าเลือกเฟส นับเฉพาะแท่งที่อยู่ในเฟสนั้น · จำนวนน้อยแปลว่า % ข้างๆ เชื่อได้น้อย'
+                    />
+                  </TableHead>
                   <TableHead className='text-right'>
                     <HeadTip
                       label='แท่งเขียว'
@@ -199,16 +162,36 @@ export function H4DayCard({
                       tip='ปิดต่ำกว่าเปิด (Close < Open) · ปิดเท่ากับเปิดพอดีไม่นับทั้งสองฝั่ง'
                     />
                   </TableHead>
-                  <TableHead className='text-right'>Range เฉลี่ย</TableHead>
-                  <TableHead className='text-right'>Range % ราคา</TableHead>
-                  <TableHead className='text-right'>เปลี่ยนเฉลี่ย</TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='Range เฉลี่ย'
+                      tip='High − Low ของแท่ง H4 เฉลี่ย เป็นจุด (point ของโบรกเกอร์) · บอกว่าช่วงนั้นปกติวิ่งกว้างแค่ไหน'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='Range % ราคา'
+                      tip='(High − Low) ÷ Open × 100 เฉลี่ย · ใช้เทียบข้ามปีได้ดีกว่าจุด เพราะราคาทองแต่ละช่วงต่างกันมาก'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='เปลี่ยนเฉลี่ย'
+                      tip='(Close − Open) ÷ Open × 100 เฉลี่ย คิดเครื่องหมาย · บวก = โดยเฉลี่ยแท่งช่วงนั้นปิดสูงกว่าเปิด'
+                    />
+                  </TableHead>
                   <TableHead className='text-right'>
                     <HeadTip
                       label='เป็น High วัน'
-                      tip='นับเฉพาะวันที่ครบ 6 แท่ง · ถ้าเท่ากันให้แท่งก่อน'
+                      tip='% ที่แท่งช่วงนั้นทำ High สูงสุดของวัน · นับเฉพาะวันที่ครบ 6 แท่ง · ถ้าเท่ากันให้แท่งก่อน'
                     />
                   </TableHead>
-                  <TableHead className='text-right'>เป็น Low วัน</TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='เป็น Low วัน'
+                      tip='% ที่แท่งช่วงนั้นทำ Low ต่ำสุดของวัน · นับเฉพาะวันที่ครบ 6 แท่ง · ถ้าเท่ากันให้แท่งก่อน'
+                    />
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -267,6 +250,8 @@ export function H4DayCard({
               พื้นเหลือง = ค่าสูงสุดของคอลัมน์ · ถ้าราคาเดินแบบสุ่ม
               แท่งแรกและแท่งสุดท้ายของวันมีโอกาสเป็น High/Low
               มากกว่าแท่งกลางวันอยู่แล้ว ให้ดูว่าเกินหรือต่ำกว่าที่ควร
+              {phaseFiltered &&
+                ' · กรองเฟสอยู่: ตารางนับเฉพาะแท่ง H4 ที่อยู่ในเฟสนั้น ส่วนประวัติรายวันนับวันตามเฟสของแท่ง H4 แรกของวัน'}
             </p>
 
             <GroupHistory
@@ -284,6 +269,8 @@ export function H4DayCard({
               }
               legend='ตัวเลขใต้แท่ง = ชั่วโมงเปิดแท่งเวลาไทย · H / L = แท่งที่ทำ High / Low ของวัน · เส้นประม่วง = High/Low แท่ง H4 แรก · แท่งขวาบนพื้นเทา = D1 สรุปจาก H4 ทั้งวัน · ตัวกรอง High/Low นับเฉพาะวันที่ครบ 6 แท่ง'
               onPick={(g) => onPick(g.bars[0].index)}
+              phaseOf={phaseOf}
+              phasePrefix='เปิดวัน '
             />
           </>
         )}

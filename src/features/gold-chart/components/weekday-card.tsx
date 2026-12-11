@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { useMemo } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -17,17 +16,19 @@ import {
 } from '@/components/ui/tooltip'
 import { type Candle } from '../lib/candles'
 import { type Group } from '../lib/groups'
-import { rangeBounds } from '../lib/runs'
+import { type PhaseBar } from '../lib/phases'
 import {
   BIG_GAP_POINTS,
   NEAR_EXTREME,
   pct,
   type Ratio,
+  type StatsScope,
   WEEKDAY_LABEL,
   weekdayStats,
   weekHistory,
 } from '../lib/weekdays'
 import { GroupHistory, type GroupFilter } from './group-history'
+import { HeadTip } from './head-tip'
 
 const DAY = 86400
 // High/Low filters count complete weeks only, like the "เป็น High/Low สัปดาห์" columns
@@ -69,21 +70,6 @@ const longFmt = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
 })
 const weekLabel = (g: Group) =>
   `${shortFmt.format(new Date(g.start * 1000))} – ${longFmt.format(new Date((g.start + 4 * DAY) * 1000))}`
-
-const RANGES = ['all', '10y', '5y', '1y'] as const
-type Range = (typeof RANGES)[number]
-const RANGE_LABEL: Record<Range, string> = {
-  all: 'ทั้งหมด',
-  '10y': '10 ปี',
-  '5y': '5 ปี',
-  '1y': '1 ปี',
-}
-const STORAGE_KEY = 'gold-chart.weekdays'
-
-function loadRange(): Range {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  return RANGES.includes(saved as Range) ? (saved as Range) : 'all'
-}
 
 const n = (v: number) => Math.round(v).toLocaleString('en-US')
 const p = (v: number | null, digits = 1) =>
@@ -151,6 +137,9 @@ export function WeekdayCard({
   point,
   loading,
   onPick,
+  scope,
+  phaseOf,
+  phaseFiltered,
 }: {
   /** D1 bars, oldest first */
   candles: Candle[]
@@ -158,16 +147,20 @@ export function WeekdayCard({
   loading: boolean
   /** Index of the clicked week's first D1 bar in candles */
   onPick: (index: number) => void
+  /** Time range and phase filter of the page */
+  scope: StatsScope
+  /** D1 phase each bar is counted under */
+  phaseOf?: (index: number) => PhaseBar | null
+  /** A phase filter is on */
+  phaseFiltered?: boolean
 }) {
-  const [range, setRange] = useState<Range>(loadRange)
   const stats = useMemo(() => {
     if (!candles.length) return null
-    const [from] = rangeBounds(range, candles[candles.length - 1].server)
     return {
-      ...weekdayStats(candles, point, from),
-      history: weekHistory(candles, point, from),
+      ...weekdayStats(candles, point, scope),
+      history: weekHistory(candles, point, scope),
     }
-  }, [candles, point, range])
+  }, [candles, point, scope])
 
   const maxOf = (f: (i: number) => number | null) => {
     if (!stats) return null
@@ -197,24 +190,6 @@ export function WeekdayCard({
               {stats && ` · ${n(stats.weeks)} สัปดาห์`}
             </p>
           </div>
-          <div className='flex flex-wrap gap-2'>
-            {RANGES.map((r) => (
-              <Button
-                key={r}
-                type='button'
-                size='sm'
-                variant={range === r ? 'default' : 'outline'}
-                aria-pressed={range === r}
-                className='h-8 px-3'
-                onClick={() => {
-                  setRange(r)
-                  localStorage.setItem(STORAGE_KEY, r)
-                }}
-              >
-                {RANGE_LABEL[r]}
-              </Button>
-            ))}
-          </div>
         </div>
 
         {loading || !stats ? (
@@ -224,43 +199,60 @@ export function WeekdayCard({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>วัน</TableHead>
-                  <TableHead className='text-right'>จำนวน</TableHead>
-                  <TableHead className='text-right'>
-                    <Tooltip>
-                      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
-                        แท่งเขียว
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        ปิดสูงกว่าเปิด (Close &gt; Open) · % ของวันนั้นทั้งหมด
-                      </TooltipContent>
-                    </Tooltip>
+                  <TableHead>
+                    <HeadTip
+                      label='วัน'
+                      tip='วันตามวันที่ของโบรกเกอร์ · แท่งวันอาทิตย์ (ตลาดเปิดคืนวันอาทิตย์) รวมเข้ากับวันจันทร์ ส่วนวันเสาร์ไม่นับ'
+                    />
                   </TableHead>
                   <TableHead className='text-right'>
-                    <Tooltip>
-                      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
-                        แท่งแดง
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        ปิดต่ำกว่าเปิด (Close &lt; Open) ·
-                        วันที่ปิดเท่ากับเปิดพอดีไม่นับทั้งสองฝั่ง
-                      </TooltipContent>
-                    </Tooltip>
+                    <HeadTip
+                      label='จำนวน'
+                      tip='จำนวนแท่ง D1 ของวันนั้นในช่วงเวลาที่เลือก · ถ้าเลือกเฟส นับเฉพาะวันที่อยู่ในเฟสนั้น · จำนวนน้อยแปลว่า % ข้างๆ เชื่อได้น้อย'
+                    />
                   </TableHead>
-                  <TableHead className='text-right'>Range เฉลี่ย</TableHead>
-                  <TableHead className='text-right'>Range % ราคา</TableHead>
-                  <TableHead className='text-right'>เปลี่ยนเฉลี่ย</TableHead>
                   <TableHead className='text-right'>
-                    <Tooltip>
-                      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
-                        เป็น High สัปดาห์
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        นับเฉพาะสัปดาห์ที่ครบ 5 วัน · ถ้าเท่ากันให้วันแรก
-                      </TooltipContent>
-                    </Tooltip>
+                    <HeadTip
+                      label='แท่งเขียว'
+                      tip='ปิดสูงกว่าเปิด (Close > Open) · % ของวันนั้นทั้งหมด'
+                    />
                   </TableHead>
-                  <TableHead className='text-right'>เป็น Low สัปดาห์</TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='แท่งแดง'
+                      tip='ปิดต่ำกว่าเปิด (Close < Open) · วันที่ปิดเท่ากับเปิดพอดีไม่นับทั้งสองฝั่ง'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='Range เฉลี่ย'
+                      tip='High − Low ของแท่งเฉลี่ย เป็นจุด (point ของโบรกเกอร์) · บอกว่าวันนั้นปกติวิ่งกว้างแค่ไหน'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='Range % ราคา'
+                      tip='(High − Low) ÷ Open × 100 เฉลี่ย · ใช้เทียบข้ามปีได้ดีกว่าจุด เพราะราคาทองแต่ละช่วงต่างกันมาก'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='เปลี่ยนเฉลี่ย'
+                      tip='(Close − Open) ÷ Open × 100 เฉลี่ย คิดเครื่องหมาย · บวก = โดยเฉลี่ยวันนั้นปิดสูงกว่าเปิด'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='เป็น High สัปดาห์'
+                      tip='% ที่วันนั้นทำ High สูงสุดของสัปดาห์ · นับเฉพาะสัปดาห์ที่ครบ 5 วัน · ถ้าเท่ากันให้วันแรก'
+                    />
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <HeadTip
+                      label='เป็น Low สัปดาห์'
+                      tip='% ที่วันนั้นทำ Low ต่ำสุดของสัปดาห์ · นับเฉพาะสัปดาห์ที่ครบ 5 วัน · ถ้าเท่ากันให้วันแรก'
+                    />
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -321,6 +313,8 @@ export function WeekdayCard({
               ส่วนอังคารถึงพฤหัสราว 13–14%
               เพราะวันต้นและท้ายสัปดาห์มีโอกาสเป็นจุดสุดอยู่แล้ว
               ให้ดูว่าเกินหรือต่ำกว่าค่านี้
+              {phaseFiltered &&
+                ' · กรองเฟสอยู่: ตารางนับเฉพาะวันที่อยู่ในเฟสนั้น ส่วนการ์ดสรุปจันทร์/ศุกร์/Gap และประวัติ นับสัปดาห์ตามเฟสของวันแรกของสัปดาห์'}
             </p>
 
             <div className='flex flex-col gap-2'>
@@ -424,6 +418,8 @@ export function WeekdayCard({
               }
               legend='H / L = วันที่ทำ High / Low ของสัปดาห์ · เส้นประม่วง = High/Low วันจันทร์ · แท่งขวาบนพื้นเทา = W1 สรุปจากจันทร์ถึงศุกร์ · ตัวกรอง High/Low นับเฉพาะสัปดาห์ที่ครบ 5 วัน'
               onPick={(g) => onPick(g.bars[0].index)}
+              phaseOf={phaseOf}
+              phasePrefix='เปิดสัปดาห์ '
             />
           </>
         )}

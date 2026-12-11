@@ -22,10 +22,17 @@ type RangePickerProps = {
   /** The custom range is the one in use */
   active: boolean
   onChange: (next: DayRange) => void
+  /** Hint under the calendar */
+  note?: string
 }
 
 /** Button that opens a two-month calendar to pick a from–to range of Thai days. */
-export function RangePicker({ value, active, onChange }: RangePickerProps) {
+export function RangePicker({
+  value,
+  active,
+  onChange,
+  note = 'คลิกวันเริ่ม แล้วคลิกวันสุดท้าย (รวมทั้งสองวัน ตามเวลาไทย)',
+}: RangePickerProps) {
   const selected: DateRange | undefined = value.from
     ? { from: toDate(value.from), to: toDate(value.to) }
     : undefined
@@ -58,7 +65,7 @@ export function RangePicker({ value, active, onChange }: RangePickerProps) {
             disabled={(date: Date) => date > new Date()}
           />
           <p className='border-t px-3 py-2 text-xs text-muted-foreground'>
-            คลิกวันเริ่ม แล้วคลิกวันสุดท้าย (รวมทั้งสองวัน ตามเวลาไทย)
+            {note}
           </p>
         </PopoverContent>
       </Popover>

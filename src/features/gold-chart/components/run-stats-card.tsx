@@ -18,13 +18,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { type RunStatsSettings } from '../data/run-settings'
+import { HeadTip } from './head-tip'
 import {
   DEFAULT_LOOKAHEAD,
   DEFAULT_RUN_RULES,
   MAX_LOOKAHEAD,
   type RuleResult,
-  RUN_RANGE_LABEL,
-  RUN_RANGES,
   type RunRule,
   type SideStats,
 } from '../lib/runs'
@@ -158,37 +157,56 @@ export function RunStatsCard({
               }}
             />
           </label>
-          <div className='flex flex-wrap items-center gap-2'>
-            <span className='text-sm text-muted-foreground'>ช่วงเวลา</span>
-            {RUN_RANGES.filter((r) => r !== 'chart').map((r) => (
-              <Button
-                key={r}
-                type='button'
-                size='sm'
-                variant={settings.range === r ? 'default' : 'outline'}
-                aria-pressed={settings.range === r}
-                className='h-8 px-3'
-                onClick={() => onSettings({ range: r })}
-              >
-                {RUN_RANGE_LABEL[r]}
-              </Button>
-            ))}
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              {n(barCount)} แท่ง
-            </span>
-          </div>
+          <span className='text-xs text-muted-foreground tabular-nums'>
+            {n(barCount)} แท่ง D1 ในช่วงเวลาที่เลือก
+          </span>
         </div>
 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>วิ่ง ≥ (จุด)</TableHead>
-              <TableHead>กลับตัว ≥</TableHead>
-              <TableHead className='text-right'>วิ่งถึง</TableHead>
-              <TableHead className='text-right'>กลับตัว</TableHead>
-              <TableHead className='text-right'>%</TableHead>
-              <TableHead className='text-right'>แท่งเขียว</TableHead>
-              <TableHead className='text-right'>แท่งแดง</TableHead>
+              <TableHead>
+                <HeadTip
+                  label='วิ่ง ≥ (จุด)'
+                  tip='เกณฑ์ของแท่งที่วิ่ง: High − Low ของแท่ง D1 ต้องถึงกี่จุด (point ของโบรกเกอร์) · แก้ตัวเลขในช่องได้'
+                />
+              </TableHead>
+              <TableHead>
+                <HeadTip
+                  label='กลับตัว ≥'
+                  tip='ราคาต้องกลับจากปลายแท่งอย่างน้อยเท่านี้ เป็นจุด หรือ % ของระยะที่แท่งนั้นวิ่ง (กดปุ่มเพื่อสลับหน่วย) · แท่งเขียววัดจาก High ลง แท่งแดงวัดจาก Low ขึ้น'
+                />
+              </TableHead>
+              <TableHead className='text-right'>
+                <HeadTip
+                  label='วิ่งถึง'
+                  tip='จำนวนแท่งที่ High − Low ถึงเกณฑ์ ในช่วงเวลาและเฟสที่เลือก · "รอ" = แท่งล่าสุดที่ยังดูวันถัดไปไม่ครบและยังไม่กลับตัว'
+                />
+              </TableHead>
+              <TableHead className='text-right'>
+                <HeadTip
+                  label='กลับตัว'
+                  tip='จำนวนแท่งที่ราคากลับได้ถึงระยะที่ตั้ง ภายในราคาปิดของแท่งนั้นและจำนวนวันถัดไปที่ตั้งไว้'
+                />
+              </TableHead>
+              <TableHead className='text-right'>
+                <HeadTip
+                  label='%'
+                  tip='กลับตัว ÷ (วิ่งถึง − รอ) × 100 · แท่งที่ยังรอไม่นับ'
+                />
+              </TableHead>
+              <TableHead className='text-right'>
+                <HeadTip
+                  label='แท่งเขียว'
+                  tip='เฉพาะแท่งที่วิ่งเป็นแท่งเขียว (Close ≥ Open): กลับตัว/จบแล้ว (%) วัดจาก High ลง'
+                />
+              </TableHead>
+              <TableHead className='text-right'>
+                <HeadTip
+                  label='แท่งแดง'
+                  tip='เฉพาะแท่งที่วิ่งเป็นแท่งแดง (Close < Open): กลับตัว/จบแล้ว (%) วัดจาก Low ขึ้น'
+                />
+              </TableHead>
               <TableHead className='w-10' />
             </TableRow>
           </TableHeader>

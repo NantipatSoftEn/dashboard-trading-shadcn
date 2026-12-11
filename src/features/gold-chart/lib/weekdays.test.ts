@@ -103,10 +103,24 @@ describe('weekdayStats', () => {
   })
 
   it('limits weeks by start time', () => {
-    const later = weekdayStats([...w1, ...w2], 0.01, MON + DAY)
+    const later = weekdayStats([...w1, ...w2], 0.01, { from: MON + DAY })
     expect(later.weeks).toBe(1)
     // The gap still compares with the week before the range
     expect(later.gap.count).toBe(1)
+    expect(weekdayStats([...w1, ...w2], 0.01, { to: MON }).weeks).toBe(1)
+  })
+
+  it('counts only kept bars per day and keeps weeks by their first bar', () => {
+    const all = [...w1, ...w2]
+    // Keep week 1's Thursday and week 2's Monday
+    const kept = new Set([3, 5])
+    const k = weekdayStats(all, 0.01, { keep: (i) => kept.has(i) })
+    expect(k.rows[0].count).toBe(1)
+    expect(k.rows[1].count).toBe(0)
+    expect(k.rows[3].weekHigh).toEqual({ hit: 1, of: 1 })
+    expect(k.weeks).toBe(1)
+    expect(k.monday.highBroken.of).toBe(1)
+    expect(weekHistory(all, 0.01, { keep: (i) => kept.has(i) })).toHaveLength(1)
   })
 })
 
@@ -143,6 +157,6 @@ describe('weekHistory', () => {
     expect(a.changePct).toBeCloseTo(5)
     expect(a.bars[0].index).toBe(1) // Monday's own bar, after the Sunday stub
     expect(b).toMatchObject({ dir: -1, complete: false, highSlot: 0 })
-    expect(weekHistory(candles, 0.01, MON + 7 * DAY)).toHaveLength(1)
+    expect(weekHistory(candles, 0.01, { from: MON + 7 * DAY })).toHaveLength(1)
   })
 })

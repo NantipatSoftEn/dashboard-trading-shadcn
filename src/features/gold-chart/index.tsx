@@ -50,6 +50,11 @@ import { ROUND_COLOR } from './components/round-primitive'
 import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
 import { useCandles, usePriceSource } from './data/queries'
+import {
+  loadPhaseSettings,
+  PHASE_STORAGE_KEY,
+  type PhaseSettings,
+} from './data/phase-settings'
 import { useRunStatsSettings } from './data/run-settings'
 import {
   barIndexAt,
@@ -124,22 +129,6 @@ const EMPTY_FILTERS: CandleFilters = {
   patterns: [],
   directions: [],
   phases: [],
-}
-
-const PHASE_STORAGE_KEY = 'gold-chart.price-delivery'
-
-type PhaseSettings = { show: boolean; params: PhaseParams }
-
-function loadPhaseSettings(): PhaseSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PHASE_STORAGE_KEY) ?? '{}')
-    return {
-      show: saved.show ?? true,
-      params: { ...DEFAULT_PHASE_PARAMS, ...saved.params },
-    }
-  } catch {
-    return { show: true, params: DEFAULT_PHASE_PARAMS }
-  }
 }
 
 const VWAP_STORAGE_KEY = 'gold-chart.vwap'

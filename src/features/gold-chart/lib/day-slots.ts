@@ -7,7 +7,7 @@
  */
 import { type Candle } from './candles'
 import { type Group, type SlotBar, summarizeGroup } from './groups'
-import { type Ratio } from './weekdays'
+import { inScope, type Ratio, type StatsScope } from './weekdays'
 
 const DAY = 86400
 export const H4_SLOTS = 6
@@ -37,14 +37,15 @@ export function toDayGroups(candles: Candle[]) {
   return days
 }
 
-/** Days starting at or after `from`, oldest first, each summed up into a D1 bar. */
+/** Days inside `scope` (kept by their first bar), oldest first, each summed up into a D1 bar. */
 export function dayHistory(
   candles: Candle[],
   point: number,
-  from?: number
+  scope: StatsScope = {}
 ): Group[] {
+  const keep = scope.keep ?? (() => true)
   return toDayGroups(candles)
-    .filter((d) => from === undefined || d.start >= from)
+    .filter((d) => inScope(d.start, scope) && keep(d.bars[0].index))
     .map((d) => summarizeGroup(d.start, d.bars, H4_SLOTS, point))
 }
 
@@ -64,12 +65,19 @@ export type SlotRow = {
   dayLow: Ratio
 }
 
+/**
+ * Per-slot statistics of the days inside `scope`. A slot row counts only the bars
+ * `scope.keep` keeps; `days` counts the days whose first bar it keeps.
+ */
 export function slotStats(
   candles: Candle[],
   point: number,
-  from?: number
+  scope: StatsScope = {}
 ): { days: number; rows: SlotRow[] } {
-  const days = dayHistory(candles, point, from)
+  const keep = scope.keep ?? (() => true)
+  const days = toDayGroups(candles)
+    .filter((d) => inScope(d.start, scope))
+    .map((d) => summarizeGroup(d.start, d.bars, H4_SLOTS, point))
   const rows = Array.from({ length: H4_SLOTS }, (_, slot) => ({
     slot,
     count: 0,
@@ -82,7 +90,7 @@ export function slotStats(
   for (const d of days) {
     for (const b of d.bars) {
       const r = rows[b.slot]
-      if (!r) continue
+      if (!r || !keep(b.index)) continue
       r.count++
       r.green.of++
       r.red.of++
@@ -97,12 +105,13 @@ export function slotStats(
       }
     }
     if (d.complete) {
-      rows[d.highSlot].dayHigh.hit++
-      rows[d.lowSlot].dayLow.hit++
+      const at = (slot: number) => d.bars.find((b) => b.slot === slot)!
+      if (keep(at(d.highSlot).index)) rows[d.highSlot].dayHigh.hit++
+      if (keep(at(d.lowSlot).index)) rows[d.lowSlot].dayLow.hit++
     }
   }
   return {
-    days: days.length,
+    days: days.filter((d) => keep(d.bars[0].index)).length,
     rows: rows.map(({ sums, ...r }) => ({
       ...r,
       avgRange: r.count ? sums[0] / r.count : null,

@@ -151,15 +151,32 @@ export type WeekdayStats = {
 
 const dir = (from: number, to: number) => (to > from ? 1 : to < from ? -1 : 0)
 
+/** Narrows what the statistics count. */
+export type StatsScope = {
+  /** Broker time, inclusive; groups (weeks/days) are kept by their start */
+  from?: number
+  to?: number
+  /**
+   * Keeps a bar by its index in the candles: a day row counts only the bars it keeps,
+   * and a whole week (Monday, Friday, gap, history) is kept by its first bar.
+   */
+  keep?: (index: number) => boolean
+}
+
+export const inScope = (start: number, scope: StatsScope) =>
+  (scope.from === undefined || start >= scope.from) &&
+  (scope.to === undefined || start <= scope.to)
+
 /**
- * Statistics of the weeks starting at or after `from` (broker time). `point` converts
- * prices to points.
+ * Statistics of the weeks inside `scope` (broker time). `point` converts prices to
+ * points.
  */
 export function weekdayStats(
   candles: Candle[],
   point: number,
-  from?: number
+  scope: StatsScope = {}
 ): WeekdayStats {
+  const keep = scope.keep ?? (() => true)
   const allWeeks = toWeeks(toDays(candles))
   const rows = new Map<Weekday, WeekdayRow & { sums: number[] }>(
     WEEKDAYS.map((w) => [
@@ -203,8 +220,7 @@ export function weekdayStats(
 
   for (let w = 0; w < allWeeks.length; w++) {
     const week = allWeeks[w]
-    if (from !== undefined && week.start < from) continue
-    weeks++
+    if (!inScope(week.start, scope)) continue
     const days = week.days
     const first = days[0]
     const last = days[days.length - 1]
@@ -213,6 +229,7 @@ export function weekdayStats(
     const complete = days.length === 5
 
     for (const d of days) {
+      if (!keep(d.index)) continue
       const r = rows.get(d.weekday)!
       r.count++
       r.green.of++
@@ -229,9 +246,15 @@ export function weekdayStats(
     }
     if (complete) {
       // Ties go to the earlier day
-      rows.get(days.find((d) => d.high === hi)!.weekday)!.weekHigh.hit++
-      rows.get(days.find((d) => d.low === lo)!.weekday)!.weekLow.hit++
+      const top = days.find((d) => d.high === hi)!
+      const bottom = days.find((d) => d.low === lo)!
+      if (keep(top.index)) rows.get(top.weekday)!.weekHigh.hit++
+      if (keep(bottom.index)) rows.get(bottom.weekday)!.weekLow.hit++
     }
+
+    // Week-level statistics follow the week's first bar
+    if (!keep(first.index)) continue
+    weeks++
 
     const mon = first.weekday === 1 ? first : null
     const rest = days.slice(1)
@@ -321,14 +344,15 @@ export function weekdayStats(
   }
 }
 
-/** Weeks starting at or after `from`, oldest first, each summed up into a W1 bar. */
+/** Weeks inside `scope` (kept by their first bar), oldest first, each summed up into a W1 bar. */
 export function weekHistory(
   candles: Candle[],
   point: number,
-  from?: number
+  scope: StatsScope = {}
 ): Group[] {
+  const keep = scope.keep ?? (() => true)
   return toWeeks(toDays(candles))
-    .filter((w) => from === undefined || w.start >= from)
+    .filter((w) => inScope(w.start, scope) && keep(w.days[0].index))
     .map(({ start, days }) =>
       summarizeGroup(
         start,

@@ -80,6 +80,15 @@ describe('slotStats', () => {
     expect(s.rows[4].dayHigh).toEqual({ hit: 1, of: 1 })
     expect(s.rows[1].dayLow).toEqual({ hit: 1, of: 1 })
     expect(s.rows[0].dayHigh).toEqual({ hit: 0, of: 1 })
+
+    // Keep slot 4 of day 1 only
+    const k = slotStats(candles, 0.01, { keep: (i) => i === 4 })
+    expect(k.days).toBe(0)
+    expect(k.rows[0].count).toBe(0)
+    expect(k.rows[4].count).toBe(1)
+    expect(k.rows[4].dayHigh).toEqual({ hit: 1, of: 1 })
+    expect(k.rows[1].dayLow).toEqual({ hit: 0, of: 0 })
+    expect(dayHistory(candles, 0.01, { to: MON })).toHaveLength(1)
   })
 })
 

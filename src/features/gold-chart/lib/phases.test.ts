@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { atr, detectPhases, type OhlcBar, phaseSegments } from './phases'
+import {
+  atr,
+  detectPhases,
+  knownPhases,
+  type OhlcBar,
+  phaseSegments,
+} from './phases'
 
 /** Bar with 0.3 wicks on both sides */
 const bar = (open: number, close: number): OhlcBar => ({
@@ -129,5 +135,37 @@ describe('phaseSegments', () => {
       [2, 2],
       [3, 3],
     ])
+  })
+})
+
+describe('knownPhases', () => {
+  const bars = [
+    ...range,
+    bar(101.5, 102.2), // 10 closes above the range, no displacement yet
+    bar(102.2, 105), // 11 displacement
+    bar(105, 108), // 12
+    bar(108, 107), // 13
+    bar(107, 106.5), // 14
+  ]
+
+  it('equals detectPhases on every prefix', () => {
+    const known = knownPhases(bars)
+    for (let i = 0; i < bars.length; i++) {
+      expect(known[i]).toEqual(detectPhases(bars.slice(0, i + 1)).bars[i])
+    }
+  })
+
+  it('does not use later bars', () => {
+    const hindsight = detectPhases(bars).bars
+    const known = knownPhases(bars)
+    // Hindsight: bar 10 is the breakout of an expansion confirmed by bar 11
+    expect(hindsight[10].phase).toBe('expansion')
+    // At bar 10's close the displacement had not happened yet
+    expect(known[10].phase).toBe('consolidation')
+    expect(known[bars.length - 1]).toEqual(hindsight[bars.length - 1])
+  })
+
+  it('returns nothing for no bars', () => {
+    expect(knownPhases([])).toEqual([])
   })
 })

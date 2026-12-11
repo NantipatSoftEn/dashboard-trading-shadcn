@@ -132,17 +132,17 @@ describe('weekHistory', () => {
       high: 106,
       low: 97,
       close: 105,
-      highDay: 5,
-      lowDay: 3, // Wednesday and Thursday tie at 97: earlier day wins
-      monHigh: 103,
-      monLow: 98,
+      highSlot: 4,
+      lowSlot: 2, // Wednesday and Thursday tie at 97: earlier day wins
+      firstHigh: 103,
+      firstLow: 98,
       dir: 1,
       complete: true,
     })
     expect(a.range).toBeCloseTo(900)
     expect(a.changePct).toBeCloseTo(5)
-    expect(a.days[0].index).toBe(1) // Monday's own bar, after the Sunday stub
-    expect(b).toMatchObject({ dir: -1, complete: false, highDay: 1 })
+    expect(a.bars[0].index).toBe(1) // Monday's own bar, after the Sunday stub
+    expect(b).toMatchObject({ dir: -1, complete: false, highSlot: 0 })
     expect(weekHistory(candles, 0.01, MON + 7 * DAY)).toHaveLength(1)
   })
 })

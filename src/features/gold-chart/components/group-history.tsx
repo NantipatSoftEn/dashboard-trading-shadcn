@@ -2,64 +2,20 @@ import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { type Weekday, type WeekSummary } from '../lib/weekdays'
+import { type Group } from '../lib/groups'
 
 const PAGE = 12
-const DAY = 86400
-
-const FILTERS = [
-  'all',
-  'up',
-  'down',
-  'monLow',
-  'monHigh',
-  'friHigh',
-  'friLow',
-] as const
-type WeekFilter = (typeof FILTERS)[number]
-const FILTER_LABEL: Record<WeekFilter, string> = {
-  all: 'ทั้งหมด',
-  up: 'สัปดาห์ขึ้น',
-  down: 'สัปดาห์ลง',
-  monLow: 'จันทร์ทำ Low',
-  monHigh: 'จันทร์ทำ High',
-  friHigh: 'ศุกร์ทำ High',
-  friLow: 'ศุกร์ทำ Low',
-}
-// High/Low filters count complete weeks only, like the "เป็น High/Low สัปดาห์" columns
-const keep: Record<WeekFilter, (w: WeekSummary) => boolean> = {
-  all: () => true,
-  up: (w) => w.dir > 0,
-  down: (w) => w.dir < 0,
-  monLow: (w) => w.complete && w.lowDay === 1,
-  monHigh: (w) => w.complete && w.highDay === 1,
-  friHigh: (w) => w.complete && w.highDay === 5,
-  friLow: (w) => w.complete && w.lowDay === 5,
-}
-
-const SHORT: Record<Weekday, string> = {
-  1: 'จ',
-  2: 'อ',
-  3: 'พ',
-  4: 'พฤ',
-  5: 'ศ',
-}
 const UP = '#16a34a'
 const DOWN = '#dc2626'
-const MON_LINE = '#6366f1'
+const FIRST_LINE = '#6366f1'
 
-const dateFmt = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-})
-const yearFmt = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
 const n = (v: number) => Math.round(v).toLocaleString('en-US')
+
+export type GroupFilter = {
+  id: string
+  label: string
+  keep: (g: Group) => boolean
+}
 
 function Candle({
   cx,
@@ -102,65 +58,74 @@ function Candle({
   )
 }
 
-/** Five D1 slots (Mon–Fri, missing days left empty), a gap, then the W1 bar. */
-function WeekCandles({ week }: { week: WeekSummary }) {
+/** One slot per small bar (missing ones left empty), a gap, then the summary bar. */
+function GroupCandles({
+  group,
+  slotLabels,
+  summaryLabel,
+}: {
+  group: Group
+  slotLabels: string[]
+  summaryLabel: string
+}) {
   const W = 240
   const H = 150
   const top = 14
-  // Room for the L tag under the lowest wick, above the day labels
+  // Room for the L tag under the lowest wick, above the slot labels
   const bottom = 28
-  const slot = 32
-  const w1x = slot * 5 + 24
-  const span = week.high - week.low || 1
-  const y = (p: number) => top + ((week.high - p) / span) * (H - top - bottom)
-  const dayX = (wd: Weekday) => (wd - 1) * slot + slot / 2
-  const mon = week.days[0].weekday === 1 ? week.days[0] : null
-  const lastX = dayX(week.days[week.days.length - 1].weekday)
+  const slot = 160 / group.slots
+  const sumX = 184
+  const span = group.high - group.low || 1
+  const y = (p: number) => top + ((group.high - p) / span) * (H - top - bottom)
+  const slotX = (s: number) => s * slot + slot / 2
+  const lastX = slotX(group.bars[group.bars.length - 1].slot)
+  const label = slot < 30 ? 9 : 10
 
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
       className='h-36 w-full'
       role='img'
-      aria-label='แท่ง D1 ของสัปดาห์และแท่ง W1 สรุป'
+      aria-label={`แท่งย่อยและแท่ง ${summaryLabel} สรุป`}
     >
       <rect
-        x={w1x - 6}
+        x={sumX - 6}
         y={0}
-        width={W - w1x + 6}
+        width={W - sumX + 6}
         height={H}
         className='fill-muted/60'
       />
-      {mon &&
-        [mon.high, mon.low].map((p, i) => (
+      {group.firstHigh !== null &&
+        group.firstLow !== null &&
+        [group.firstHigh, group.firstLow].map((p, i) => (
           <line
             key={i}
-            x1={dayX(1) - 8}
+            x1={slotX(0) - 8}
             x2={lastX + 8}
             y1={y(p)}
             y2={y(p)}
-            stroke={MON_LINE}
+            stroke={FIRST_LINE}
             strokeDasharray='3 3'
             strokeWidth={1}
           />
         ))}
-      {week.days.map((d) => {
-        const cx = dayX(d.weekday)
+      {group.bars.map((b) => {
+        const cx = slotX(b.slot)
         return (
-          <g key={d.date}>
+          <g key={b.index}>
             <Candle
               cx={cx}
               body={slot * 0.55}
               y={y}
-              o={d.open}
-              h={d.high}
-              l={d.low}
-              c={d.close}
+              o={b.open}
+              h={b.high}
+              l={b.low}
+              c={b.close}
             />
-            {d.weekday === week.highDay && (
+            {b.slot === group.highSlot && (
               <text
                 x={cx}
-                y={y(d.high) - 3}
+                y={y(b.high) - 3}
                 textAnchor='middle'
                 fontSize={9}
                 fontWeight={700}
@@ -169,10 +134,10 @@ function WeekCandles({ week }: { week: WeekSummary }) {
                 H
               </text>
             )}
-            {d.weekday === week.lowDay && (
+            {b.slot === group.lowSlot && (
               <text
                 x={cx}
-                y={y(d.low) + 10}
+                y={y(b.low) + 10}
                 textAnchor='middle'
                 fontSize={9}
                 fontWeight={700}
@@ -184,122 +149,140 @@ function WeekCandles({ week }: { week: WeekSummary }) {
           </g>
         )
       })}
-      {([1, 2, 3, 4, 5] as Weekday[]).map((wd) => (
+      {slotLabels.map((t, s) => (
         <text
-          key={wd}
-          x={dayX(wd)}
+          key={s}
+          x={slotX(s)}
           y={H - 3}
           textAnchor='middle'
-          fontSize={10}
+          fontSize={label}
           className='fill-muted-foreground'
         >
-          {SHORT[wd]}
+          {t}
         </text>
       ))}
       <Candle
-        cx={(w1x + W) / 2}
+        cx={(sumX + W) / 2}
         body={22}
         y={y}
-        o={week.open}
-        h={week.high}
-        l={week.low}
-        c={week.close}
+        o={group.open}
+        h={group.high}
+        l={group.low}
+        c={group.close}
       />
       <text
-        x={(w1x + W) / 2}
+        x={(sumX + W) / 2}
         y={H - 3}
         textAnchor='middle'
         fontSize={10}
         fontWeight={600}
         className='fill-muted-foreground'
       >
-        W1
+        {summaryLabel}
       </text>
     </svg>
   )
 }
 
-export function WeekHistory({
-  weeks,
+/**
+ * History cards, one per group (a week of D1, a day of H4), newest first: the small bars
+ * at their slots and the summary bar beside them, on one price scale.
+ */
+export function GroupHistory({
+  title,
+  unit,
+  groups,
+  filters,
+  slotLabels,
+  summaryLabel,
+  dateLabel,
+  incompleteLabel,
+  legend,
   onPick,
 }: {
+  title: string
+  /** Counted thing, e.g. สัปดาห์ / วัน */
+  unit: string
   /** Oldest first */
-  weeks: WeekSummary[]
-  /** Index of the week's first D1 bar */
-  onPick: (index: number) => void
+  groups: Group[]
+  /** The first one shows everything */
+  filters: GroupFilter[]
+  slotLabels: string[]
+  summaryLabel: string
+  dateLabel: (g: Group) => string
+  /** Tag of a group missing slots; latest = the newest group of all */
+  incompleteLabel: (g: Group, latest: boolean) => string
+  legend: string
+  onPick: (g: Group) => void
 }) {
-  const [filter, setFilter] = useState<WeekFilter>('all')
+  const [filter, setFilter] = useState(filters[0].id)
   const [page, setPage] = useState(0)
-  const list = useMemo(
-    () => weeks.filter(keep[filter]).reverse(),
-    [weeks, filter]
-  )
+  const list = useMemo(() => {
+    const keep = (filters.find((f) => f.id === filter) ?? filters[0]).keep
+    return groups.filter(keep).reverse()
+  }, [groups, filters, filter])
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const current = Math.min(page, pages - 1)
   const shown = list.slice(current * PAGE, current * PAGE + PAGE)
-  const latest = weeks[weeks.length - 1]?.start
+  const latest = groups[groups.length - 1]?.start
 
   return (
     <div className='flex flex-col gap-3 border-t pt-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <h4 className='text-sm font-semibold'>
-          ประวัติรายสัปดาห์{' '}
+          {title}{' '}
           <span className='font-normal text-muted-foreground'>
-            ({n(list.length)} สัปดาห์)
+            ({n(list.length)} {unit})
           </span>
         </h4>
         <div className='flex flex-wrap gap-2'>
-          {FILTERS.map((f) => (
+          {filters.map((f) => (
             <Button
-              key={f}
+              key={f.id}
               type='button'
               size='sm'
-              variant={filter === f ? 'default' : 'outline'}
-              aria-pressed={filter === f}
+              variant={filter === f.id ? 'default' : 'outline'}
+              aria-pressed={filter === f.id}
               className='h-7 px-2.5 text-xs'
               onClick={() => {
-                setFilter(f)
+                setFilter(f.id)
                 setPage(0)
               }}
             >
-              {FILTER_LABEL[f]}
+              {f.label}
             </Button>
           ))}
         </div>
       </div>
       {shown.length === 0 ? (
         <p className='text-sm text-muted-foreground'>
-          ไม่มีสัปดาห์ที่ตรงเงื่อนไข
+          ไม่มี{unit}ที่ตรงเงื่อนไข
         </p>
       ) : (
         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
-          {shown.map((w) => {
-            const fri = new Date((w.start + 4 * DAY) * 1000)
-            const up = w.dir > 0
-            const down = w.dir < 0
+          {shown.map((g) => {
+            const up = g.dir > 0
+            const down = g.dir < 0
             return (
               <button
-                key={w.start}
+                key={g.start}
                 type='button'
-                onClick={() => onPick(w.days[0].index)}
+                onClick={() => onPick(g)}
                 className='flex flex-col gap-1 rounded-lg border p-2 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-                title='ดูสัปดาห์นี้บนกราฟ D1'
+                title='ดูบนกราฟ'
               >
                 <div className='flex items-start justify-between gap-2'>
                   <div>
-                    <div className='text-sm font-medium'>
-                      {dateFmt.format(new Date(w.start * 1000))} –{' '}
-                      {yearFmt.format(fri)}
-                    </div>
+                    <div className='text-sm font-medium'>{dateLabel(g)}</div>
                     <div className='text-xs text-muted-foreground tabular-nums'>
-                      W1 {n(w.range)} จุด ·{' '}
+                      {summaryLabel} {n(g.range)} จุด ·{' '}
                       <span
                         className={
                           up ? 'text-green-600' : down ? 'text-red-600' : ''
                         }
                       >
-                        {w.changePct >= 0 ? '+' : ''}
-                        {w.changePct.toFixed(2)}%
+                        {g.changePct >= 0 ? '+' : ''}
+                        {g.changePct.toFixed(2)}%
                       </span>
                     </div>
                   </div>
@@ -316,12 +299,14 @@ export function WeekHistory({
                     {up ? '▲ ขึ้น' : down ? '▼ ลง' : 'ทรงตัว'}
                   </span>
                 </div>
-                <WeekCandles week={w} />
-                {!w.complete && (
+                <GroupCandles
+                  group={g}
+                  slotLabels={slotLabels}
+                  summaryLabel={summaryLabel}
+                />
+                {!g.complete && (
                   <div className='text-xs text-amber-600'>
-                    {w.start === latest
-                      ? 'ยังไม่จบสัปดาห์'
-                      : `มี ${w.days.length} วัน (วันหยุด)`}
+                    {incompleteLabel(g, g.start === latest)}
                   </div>
                 )}
               </button>
@@ -330,11 +315,7 @@ export function WeekHistory({
         </div>
       )}
       <div className='flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground'>
-        <span>
-          H / L = วันที่ทำ High / Low ของสัปดาห์ · เส้นประม่วง = High/Low
-          วันจันทร์ · แท่งขวาบนพื้นเทา = W1 สรุปจากจันทร์ถึงศุกร์ · ตัวกรอง
-          High/Low นับเฉพาะสัปดาห์ที่ครบ 5 วัน
-        </span>
+        <span>{legend}</span>
         {pages > 1 && (
           <div className='flex items-center gap-1'>
             <Button

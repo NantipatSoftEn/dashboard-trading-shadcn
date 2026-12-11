@@ -112,7 +112,8 @@ export function RunStatsCard({
             <p className='text-sm text-muted-foreground'>
               แท่ง D1 ที่ High − Low ถึงเกณฑ์ แล้วราคากลับจากปลายแท่ง
               (แท่งเขียววัดจาก High ลง แท่งแดงวัดจาก Low ขึ้น) ได้ถึงระยะที่ตั้ง
-              · % = ของระยะที่แท่งนั้นวิ่งจริง · คลิกแถวเพื่อดูบนกราฟ D1
+              · % = ของระยะที่แท่งนั้นวิ่งจริง · คลิกแถวเพื่อดูประวัติ
+              แล้วคลิกการ์ดเพื่อเปิดบนกราฟ D1
             </p>
           </div>
           <Button
@@ -159,7 +160,7 @@ export function RunStatsCard({
           </label>
           <div className='flex flex-wrap items-center gap-2'>
             <span className='text-sm text-muted-foreground'>ช่วงเวลา</span>
-            {RUN_RANGES.map((r) => (
+            {RUN_RANGES.filter((r) => r !== 'chart').map((r) => (
               <Button
                 key={r}
                 type='button'
@@ -168,11 +169,6 @@ export function RunStatsCard({
                 aria-pressed={settings.range === r}
                 className='h-8 px-3'
                 onClick={() => onSettings({ range: r })}
-                title={
-                  r === 'chart'
-                    ? 'เฉพาะแท่ง D1 ในช่วงที่เห็นบนกราฟตอนนี้'
-                    : undefined
-                }
               >
                 {RUN_RANGE_LABEL[r]}
               </Button>

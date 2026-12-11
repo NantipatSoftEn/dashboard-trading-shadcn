@@ -54,6 +54,7 @@ import {
   RunStatsCard,
 } from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
+import { WeekdayCard } from './components/weekday-card'
 import { useCandles, usePriceSource } from './data/queries'
 import { useRunStatsSettings } from './data/run-settings'
 import {
@@ -1558,6 +1559,12 @@ export function GoldChart() {
             />
           )}
         </RunStatsCard>
+
+        <WeekdayCard
+          candles={d1.data ?? []}
+          point={point}
+          loading={d1.isLoading}
+        />
 
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>

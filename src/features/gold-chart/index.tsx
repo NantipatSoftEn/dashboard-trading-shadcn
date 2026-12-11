@@ -1564,6 +1564,7 @@ export function GoldChart() {
           candles={d1.data ?? []}
           point={point}
           loading={d1.isLoading}
+          onPick={pickRunBar}
         />
 
         <div className='flex flex-col gap-3'>

@@ -31,6 +31,8 @@ export const NEAR_EXTREME = 0.2
 export const BIG_GAP_POINTS = 500
 
 export type Day = {
+  /** Index of the day's own D1 bar in the input (Monday's, not the folded Sunday's) */
+  index: number
   /** Broker date 00:00, epoch seconds */
   date: number
   weekday: Weekday
@@ -54,7 +56,8 @@ const dayStart = (t: number) => t - (((t % DAY) + DAY) % DAY)
 export function toDays(candles: Candle[]): Day[] {
   const days: Day[] = []
   let sunday: Candle | null = null
-  for (const c of candles) {
+  for (let index = 0; index < candles.length; index++) {
+    const c = candles[index]
     const date = dayStart(c.server)
     const wd = weekdayOf(date)
     if (wd === 0) {
@@ -63,6 +66,7 @@ export function toDays(candles: Candle[]): Day[] {
     }
     if (wd === 6) continue
     let d: Day = {
+      index,
       date,
       weekday: wd as Weekday,
       open: c.open,
@@ -314,4 +318,61 @@ export function weekdayStats(
       bigFilled: gap.bigFilled,
     },
   }
+}
+
+/** One week of the history list: its days and the W1 bar built from them. */
+export type WeekSummary = {
+  start: number
+  days: Day[]
+  open: number
+  high: number
+  low: number
+  close: number
+  /** Weekdays holding the week's High / Low (ties go to the earlier day) */
+  highDay: Weekday
+  lowDay: Weekday
+  /** Monday's High/Low, when the week has a Monday */
+  monHigh: number | null
+  monLow: number | null
+  /** 1 up, -1 down, 0 flat: last close vs first open */
+  dir: number
+  /** High − Low in points */
+  range: number
+  /** (Close − Open) ÷ Open, % */
+  changePct: number
+  /** All five days present */
+  complete: boolean
+}
+
+/** Weeks starting at or after `from`, oldest first, each with its W1 summary. */
+export function weekHistory(
+  candles: Candle[],
+  point: number,
+  from?: number
+): WeekSummary[] {
+  return toWeeks(toDays(candles))
+    .filter((w) => from === undefined || w.start >= from)
+    .map(({ start, days }) => {
+      const first = days[0]
+      const last = days[days.length - 1]
+      const high = Math.max(...days.map((d) => d.high))
+      const low = Math.min(...days.map((d) => d.low))
+      const mon = first.weekday === 1 ? first : null
+      return {
+        start,
+        days,
+        open: first.open,
+        high,
+        low,
+        close: last.close,
+        highDay: days.find((d) => d.high === high)!.weekday,
+        lowDay: days.find((d) => d.low === low)!.weekday,
+        monHigh: mon ? mon.high : null,
+        monLow: mon ? mon.low : null,
+        dir: dir(first.open, last.close),
+        range: (high - low) / point,
+        changePct: ((last.close - first.open) / first.open) * 100,
+        complete: days.length === 5,
+      }
+    })
 }

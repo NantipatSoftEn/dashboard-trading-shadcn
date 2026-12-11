@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Candle } from './candles'
-import { pct, toDays, toWeeks, weekdayStats } from './weekdays'
+import { pct, toDays, toWeeks, weekdayStats, weekHistory } from './weekdays'
 
 const DAY = 86400
 // Monday 2026-01-05 00:00 broker time
@@ -107,5 +107,42 @@ describe('weekdayStats', () => {
     expect(later.weeks).toBe(1)
     // The gap still compares with the week before the range
     expect(later.gap.count).toBe(1)
+  })
+})
+
+describe('weekHistory', () => {
+  it('builds the W1 bar from the days and finds the High/Low days', () => {
+    const candles = [
+      bar(MON - DAY, 100, 101, 98, 100), // Sunday stub, folded into Monday
+      ...week(MON, [
+        [100, 103, 99, 102],
+        [102, 105, 101, 104],
+        [104, 104, 97, 98],
+        [98, 105, 97, 104],
+        [104, 106, 103, 105],
+      ]),
+      ...week(MON + 7 * DAY, [
+        [105, 107, 104, 106],
+        [106, 106, 100, 101],
+      ]),
+    ]
+    const [a, b] = weekHistory(candles, 0.01)
+    expect(a).toMatchObject({
+      open: 100,
+      high: 106,
+      low: 97,
+      close: 105,
+      highDay: 5,
+      lowDay: 3, // Wednesday and Thursday tie at 97: earlier day wins
+      monHigh: 103,
+      monLow: 98,
+      dir: 1,
+      complete: true,
+    })
+    expect(a.range).toBeCloseTo(900)
+    expect(a.changePct).toBeCloseTo(5)
+    expect(a.days[0].index).toBe(1) // Monday's own bar, after the Sunday stub
+    expect(b).toMatchObject({ dir: -1, complete: false, highDay: 1 })
+    expect(weekHistory(candles, 0.01, MON + 7 * DAY)).toHaveLength(1)
   })
 })

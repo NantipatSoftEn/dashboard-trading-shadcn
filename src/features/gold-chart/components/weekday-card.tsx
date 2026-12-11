@@ -24,7 +24,9 @@ import {
   type Ratio,
   WEEKDAY_LABEL,
   weekdayStats,
+  weekHistory,
 } from '../lib/weekdays'
+import { WeekHistory } from './week-history'
 
 const RANGES = ['all', '10y', '5y', '1y'] as const
 type Range = (typeof RANGES)[number]
@@ -106,17 +108,23 @@ export function WeekdayCard({
   candles,
   point,
   loading,
+  onPick,
 }: {
   /** D1 bars, oldest first */
   candles: Candle[]
   point: number
   loading: boolean
+  /** Index of the clicked week's first D1 bar in candles */
+  onPick: (index: number) => void
 }) {
   const [range, setRange] = useState<Range>(loadRange)
   const stats = useMemo(() => {
     if (!candles.length) return null
     const [from] = rangeBounds(range, candles[candles.length - 1].server)
-    return weekdayStats(candles, point, from)
+    return {
+      ...weekdayStats(candles, point, from),
+      history: weekHistory(candles, point, from),
+    }
   }, [candles, point, range])
 
   const maxOf = (f: (i: number) => number | null) => {
@@ -360,6 +368,8 @@ export function WeekdayCard({
                 />
               </div>
             </div>
+
+            <WeekHistory weeks={stats.history} onPick={onPick} />
           </>
         )}
       </CardContent>

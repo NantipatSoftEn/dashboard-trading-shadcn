@@ -47,6 +47,7 @@ import {
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
+import { RunHistory } from './components/run-history'
 import {
   RUN_HELD_COLOR,
   RUN_REVERSED_COLOR,
@@ -685,6 +686,24 @@ export function GoldChart() {
     },
     [filtered]
   )
+  const chartCardRef = useRef<HTMLDivElement>(null)
+  // A history card: show that D1 bar on the chart and pick its table row
+  const pickRunBar = (index: number) => {
+    if (tf !== 'D1') setTf('D1')
+    setSelected(index)
+    setScrollTo({ index, nonce: Date.now() })
+    const pos = filtered.findIndex((r) => r.index === index)
+    setPage(pos >= 0 ? Math.floor(pos / PAGE_SIZE) : 0)
+    // After the table has scrolled its own row into view
+    setTimeout(
+      () =>
+        chartCardRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        }),
+      100
+    )
+  }
   const onRowClick = (index: number) => {
     setSelected(index)
     setScrollTo({ index, nonce: Date.now() })
@@ -910,6 +929,7 @@ export function GoldChart() {
         )}
 
         <Card
+          ref={chartCardRef}
           className={cn(
             'gap-3 py-4',
             full && 'fixed inset-0 z-50 rounded-none border-0 py-3'
@@ -1525,7 +1545,19 @@ export function GoldChart() {
           onSelect={selectRunRule}
           loading={d1.isLoading}
           barCount={runBarCount}
-        />
+        >
+          {runRuleIdx >= 0 && d1.data && (
+            <RunHistory
+              key={runActive}
+              title={ruleLabel(runSettings.rules[runRuleIdx])}
+              candles={d1.data}
+              bars={runResults[runRuleIdx].bars}
+              lookahead={runSettings.lookahead}
+              point={point}
+              onPick={pickRunBar}
+            />
+          )}
+        </RunStatsCard>
 
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>

@@ -93,6 +93,7 @@ run_sync.bat --check-time      :: เช็กเวลาโบรกเกอ�
 run_sync.bat --account 1234567 :: ทำเฉพาะบัญชีนี้
 run_sync.bat --full            :: ดึงประวัติทั้งหมดใหม่ (ใช้หลังแก้เวลาโบรกเกอร์ของบัญชี)
 run_sync.bat --candles-full    :: ดึงแท่งเทียนทองคำใหม่ทั้งหมด (ใช้หลังเปลี่ยน Max bars หรือเวลาโบรกเกอร์)
+run_sync.bat --candles-only    :: ดึงแท่งเทียนทองคำอย่างเดียว ไม่แตะประวัติเทรดและปฏิทินข่าว (= run_candles.bat)
 ```
 
 ### 7. ตั้งให้รันเองทุก 15 นาที (ตอนเปิดคอม)
@@ -140,6 +141,10 @@ schtasks /create /tn "MT5 Sync" /sc minute /mo 15 /tr "C:\code\dashboard-trading
 - ชื่อ symbol หาให้เอง (XAUUSD, XAUUSDm, GOLD ...) ถ้าหาไม่เจอใส่ชื่อเองในหน้าเว็บ
 - หน้าเว็บเก็บแท่งไว้ในเบราว์เซอร์ (IndexedDB) และดาวน์โหลดเฉพาะแท่งใหม่หลัง sync แต่ละรอบ
   รอบที่ดึง timeframe ใหม่ทั้งชุด (ครั้งแรกหรือ `--candles-full`) จะตั้ง `candles_reset_at` ให้เว็บโหลดใหม่ทั้งหมด
+
+**ดึงเฉพาะกราฟทอง:** ดับเบิลคลิก `run_candles.bat` (หรือ `run_sync.bat --candles-only`)
+สคริปต์จะล็อกอินแค่บัญชีแหล่งราคา ดึงแท่งเทียนทองคำ แล้วจบ ไม่ sync ประวัติเทรดของบัญชีไหนและไม่ส่งปฏิทินข่าว
+ใช้ร่วมกับ `--candles-full` ได้ เช่น `run_candles.bat --candles-full` เพื่อดึงแท่งเทียนใหม่ทั้งหมด
 
 **ก่อนรันครั้งแรก** ใน MT5 ไปที่ **Tools → Options → Charts** ตั้ง **Max bars in chart** เป็น **Unlimited**
 ไม่งั้น MT5 จะให้ประวัติแค่ตามจำนวนแท่งที่ตั้งไว้ ถ้าตั้งทีหลังให้รัน `run_sync.bat --candles-full` หนึ่งครั้ง

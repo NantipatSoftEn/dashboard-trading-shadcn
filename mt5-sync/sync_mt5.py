@@ -781,7 +781,7 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit("ยังไม่ได้ติดตั้งไลบรารีใหม่ ให้รัน: .venv\\Scripts\\pip install -r requirements.txt")
 
     client = connect_supabase(cfg)
-    if not args.check_time:
+    if not args.check_time and not args.candles_only:
         sync_calendar(client, cfg)
     if args.calendar_only:
         return 0
@@ -804,6 +804,16 @@ def run(args: argparse.Namespace) -> int:
     candle_login = price_source_login(source, all_accounts)
     if source.get("account_login") and candle_login not in {int(a["login"]) for a in all_accounts}:
         log.warning("บัญชีแหล่งราคา #%s ถูกหยุด sync อยู่ จึงไม่ได้ดึงแท่งเทียนทองคำ", candle_login)
+        if args.candles_only:
+            return 1
+
+    if args.candles_only:
+        # ล็อกอินแค่บัญชีแหล่งราคา ไม่แตะประวัติเทรดของบัญชีไหนเลย
+        accounts = [a for a in all_accounts if int(a["login"]) == candle_login]
+        if not accounts:
+            log.error("ไม่พบบัญชีแหล่งราคา ตั้งได้ที่หน้ากราฟทองคำในเว็บ")
+            return 1
+        log.info("โหมดดึงแท่งเทียนทองคำอย่างเดียว (ไม่ sync ประวัติเทรด)")
 
     start_mt5(mt5, cfg)
     failed = 0
@@ -828,9 +838,10 @@ def run(args: argparse.Namespace) -> int:
                     now_utc = datetime.now(UTC).replace(microsecond=0)
                     log.info("ตอนนี้ UTC %s = เวลาเซิร์ฟเวอร์ตาม BROKER_TZ %s", now_utc, clock.to_server(now_utc))
                     continue
-                count = sync_account(mt5, client, cfg, args, account, clock)
-                mark_account(client, login, None)
-                log.info("ส่งขึ้น Supabase แล้ว %d ดีล", count)
+                if not args.candles_only:
+                    count = sync_account(mt5, client, cfg, args, account, clock)
+                    mark_account(client, login, None)
+                    log.info("ส่งขึ้น Supabase แล้ว %d ดีล", count)
                 if login == candle_login:
                     try:
                         sync_candles(mt5, client, source.get("symbol"), clock, args.candles_full)
@@ -838,12 +849,17 @@ def run(args: argparse.Namespace) -> int:
                         message = str(exc) if isinstance(exc, AccountError) else explain_supabase_error(exc)
                         log.error("ดึงแท่งเทียนทองคำไม่สำเร็จ: %s", message)
                         mark_candles_error(client, message)
+                        if args.candles_only:
+                            failed += 1
             except SystemExit:
                 raise
             except Exception as exc:
                 failed += 1
                 message = str(exc) if isinstance(exc, AccountError) else explain_supabase_error(exc)
                 log.error("บัญชี #%s sync ไม่สำเร็จ: %s", login, message)
+                if args.candles_only:
+                    mark_candles_error(client, message[:500])
+                    continue
                 try:
                     mark_account(client, login, message[:500])
                 except Exception as mark_exc:
@@ -851,6 +867,9 @@ def run(args: argparse.Namespace) -> int:
     finally:
         mt5.shutdown()
 
+    if failed and args.candles_only:
+        log.error("ดึงแท่งเทียนทองคำไม่สำเร็จ")
+        return 1
     if failed:
         log.error("sync ไม่สำเร็จ %d จาก %d บัญชี (ดูสถานะในหน้าเว็บ)", failed, len(accounts))
         return 1
@@ -863,8 +882,13 @@ def main() -> int:
     parser.add_argument("--check-time", action="store_true", help="เช็กเวลาเซิร์ฟเวอร์อย่างเดียว")
     parser.add_argument("--calendar-only", action="store_true", help="ส่งเฉพาะปฏิทินข่าว")
     parser.add_argument("--candles-full", action="store_true", help="ดึงแท่งเทียนทองคำใหม่ทั้งหมด")
+    parser.add_argument(
+        "--candles-only", action="store_true", help="ดึงแท่งเทียนทองคำอย่างเดียว ไม่ sync ประวัติเทรดและปฏิทินข่าว"
+    )
     parser.add_argument("--account", type=int, help="sync เฉพาะเลขบัญชีนี้")
     args = parser.parse_args()
+    if args.candles_only and (args.calendar_only or args.check_time or args.account or args.full):
+        parser.error("--candles-only ใช้ร่วมกับ --calendar-only, --check-time, --account, --full ไม่ได้")
     setup_logging()
     try:
         return run(args)

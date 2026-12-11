@@ -49,12 +49,12 @@ import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
 import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
-import { useCandles, usePriceSource } from './data/queries'
 import {
   loadPhaseSettings,
   PHASE_STORAGE_KEY,
   type PhaseSettings,
 } from './data/phase-settings'
+import { useCandles, usePriceSource } from './data/queries'
 import { useRunStatsSettings } from './data/run-settings'
 import {
   barIndexAt,

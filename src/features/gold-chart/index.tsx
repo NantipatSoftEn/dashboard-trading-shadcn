@@ -47,8 +47,14 @@ import {
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
+import {
+  RUN_HELD_COLOR,
+  RUN_REVERSED_COLOR,
+  RunStatsCard,
+} from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
 import { useCandles, usePriceSource } from './data/queries'
+import { useRunStatsSettings } from './data/run-settings'
 import {
   barIndexAt,
   buildRows,
@@ -83,6 +89,7 @@ import {
   ROUND_STEPS,
   type RoundSettings,
 } from './lib/round-numbers'
+import { rangeBounds, ruleLabel, runStats } from './lib/runs'
 import {
   computeSdBands,
   DEFAULT_SD_SETTINGS,
@@ -395,6 +402,11 @@ export function GoldChart() {
     syncedAt: source.data?.synced_at ?? null,
     resetAt: source.data?.candles_reset_at ?? null,
   })
+  // Run/reverse statistics always use D1 (same query as the chart when it shows D1)
+  const d1 = useCandles(symbol, 'D1', {
+    syncedAt: source.data?.synced_at ?? null,
+    resetAt: source.data?.candles_reset_at ?? null,
+  })
   const digits = source.data?.digits ?? 2
   const point = source.data?.point ?? Math.pow(10, -digits)
 
@@ -479,6 +491,8 @@ export function GoldChart() {
     nonce: number
   } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [runSettings, setRunSettings] = useRunStatsSettings()
+  const [runActive, setRunActive] = useState<string | null>(null)
 
   const setTf = (next: Timeframe) => {
     setSelected(null)
@@ -557,6 +571,57 @@ export function GoldChart() {
     [setups]
   )
 
+  // D1 bars the run statistics cover: a fixed range, or what the chart shows
+  const runBounds = useMemo<[number | undefined, number | undefined]>(() => {
+    const d = d1.data
+    if (!d?.length) return [undefined, undefined]
+    if (runSettings.range !== 'chart')
+      return rangeBounds(runSettings.range, d[d.length - 1].server)
+    const c = candles.data
+    if (!visible || !c?.length) return [undefined, undefined]
+    const a = c[Math.max(0, visible[0])]
+    const b = c[Math.min(c.length - 1, visible[1])]
+    // D1 bars open at 00:00 broker time: include the day of the first visible bar
+    return [a ? a.server - (a.server % 86400) : undefined, b?.server]
+  }, [d1.data, runSettings.range, candles.data, visible])
+  const runResults = useMemo(
+    () =>
+      runSettings.rules.map((rule) =>
+        runStats(
+          d1.data ?? [],
+          point,
+          rule,
+          runSettings.lookahead,
+          runBounds[0],
+          runBounds[1]
+        )
+      ),
+    [d1.data, point, runSettings.rules, runSettings.lookahead, runBounds]
+  )
+  const runBarCount = useMemo(
+    () =>
+      (d1.data ?? []).filter(
+        (c) =>
+          (runBounds[0] === undefined || c.server >= runBounds[0]) &&
+          (runBounds[1] === undefined || c.server <= runBounds[1])
+      ).length,
+    [d1.data, runBounds]
+  )
+  const runRuleIdx = runSettings.rules.findIndex((r) => r.id === runActive)
+  /** The clicked rule's bars, only while the chart shows D1 */
+  const runActiveBars = useMemo(
+    () =>
+      tf === 'D1' && runRuleIdx >= 0
+        ? new Map(runResults[runRuleIdx].bars.map((b) => [b.index, b]))
+        : null,
+    [tf, runRuleIdx, runResults]
+  )
+  const selectRunRule = (id: string | null) => {
+    setRunActive(id)
+    setPage(0)
+    if (id && tf !== 'D1') setTf('D1')
+  }
+
   // Newest first, as a table of history usually reads
   const matched = useMemo(
     () =>
@@ -568,16 +633,16 @@ export function GoldChart() {
       }).reverse(),
     [rows, filters, follow, visible, tf, showSd]
   )
-  const filtered = useMemo(
-    () =>
-      setupFilter.length
-        ? matched.filter((r) => {
-            const s = setupAt.get(r.index)
-            return !!s && setupFilter.includes(s.side)
-          })
-        : matched,
-    [matched, setupFilter, setupAt]
-  )
+  const filtered = useMemo(() => {
+    let list = matched
+    if (setupFilter.length)
+      list = list.filter((r) => {
+        const s = setupAt.get(r.index)
+        return !!s && setupFilter.includes(s.side)
+      })
+    if (runActiveBars) list = list.filter((r) => runActiveBars.has(r.index))
+    return list
+  }, [matched, setupFilter, setupAt, runActiveBars])
   const summary = useMemo(() => summarize(filtered), [filtered])
   /** Backtest of the setups whose entry bar passes the filters */
   const setupSummary = useMemo(() => {
@@ -704,9 +769,26 @@ export function GoldChart() {
       ),
     [rows]
   )
+  // Dots on the clicked run rule's bars: green reversed, grey not (yet)
+  const runMarkers = useMemo<ChartMarker[]>(() => {
+    if (!runActiveBars) return []
+    const list: ChartMarker[] = []
+    for (const b of runActiveBars.values()) {
+      const r = rows[b.index]
+      if (!r) continue
+      list.push({
+        time: r.display as UTCTimestamp,
+        position: b.up ? 'aboveBar' : 'belowBar',
+        shape: 'circle',
+        color: b.reversed ? RUN_REVERSED_COLOR : RUN_HELD_COLOR,
+        text: `${Math.round(b.reversal).toLocaleString('en-US')}`,
+      })
+    }
+    return list
+  }, [runActiveBars, rows])
   const allMarkers = useMemo(
-    () => [...markers, ...setupMarkers, ...sdMarkers],
-    [markers, setupMarkers, sdMarkers]
+    () => [...markers, ...setupMarkers, ...sdMarkers, ...runMarkers],
+    [markers, setupMarkers, sdMarkers, runMarkers]
   )
   const setupLines = useMemo<ChartPriceLine[]>(() => {
     if (!showSetups || !activeSetup) return []
@@ -751,6 +833,7 @@ export function GoldChart() {
     (filters.phases?.length ?? 0) > 0 ||
     (showSd && (filters.sdExtremes?.length ?? 0) > 0) ||
     setupFilter.length > 0 ||
+    !!runActiveBars ||
     (isIntraday(tf) && filters.sessions.length > 0)
 
   const noData =
@@ -1434,6 +1517,16 @@ export function GoldChart() {
           </CardContent>
         </Card>
 
+        <RunStatsCard
+          settings={runSettings}
+          onSettings={setRunSettings}
+          results={runResults}
+          activeId={runActive}
+          onSelect={selectRunRule}
+          loading={d1.isLoading}
+          barCount={runBarCount}
+        />
+
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
             <span className='w-20 text-sm text-muted-foreground'>
@@ -1616,6 +1709,17 @@ export function GoldChart() {
               ))}
             </div>
           )}
+          {runActiveBars && runRuleIdx >= 0 && (
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='w-20 text-sm text-muted-foreground'>
+                วิ่ง/กลับตัว
+              </span>
+              <Chip active onClick={() => selectRunRule(null)}>
+                {ruleLabel(runSettings.rules[runRuleIdx])}
+                <X className='size-3.5' />
+              </Chip>
+            </div>
+          )}
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <p className='text-xs text-muted-foreground'>
               หลายตัวเลือกในแถวเดียวกัน = ตรงข้อใดข้อหนึ่ง
@@ -1628,6 +1732,7 @@ export function GoldChart() {
                   onClick={() => {
                     setFilters(EMPTY_FILTERS)
                     setSetupFilter([])
+                    setRunActive(null)
                     setPage(0)
                   }}
                 >

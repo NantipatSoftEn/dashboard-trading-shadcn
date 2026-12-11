@@ -104,6 +104,8 @@ export type WeekdayRow = {
   weekday: Weekday
   count: number
   green: Ratio
+  /** Close < Open (Close = Open counts as neither) */
+  red: Ratio
   /** Average High − Low, points */
   avgRange: number | null
   /** Average (High − Low) ÷ Open, % */
@@ -161,6 +163,7 @@ export function weekdayStats(
         weekday: w,
         count: 0,
         green: ratio(),
+        red: ratio(),
         avgRange: null,
         avgRangePct: null,
         avgChangePct: null,
@@ -209,6 +212,8 @@ export function weekdayStats(
       r.count++
       r.green.of++
       if (d.close > d.open) r.green.hit++
+      r.red.of++
+      if (d.close < d.open) r.red.hit++
       r.sums[0] += (d.high - d.low) / point
       r.sums[1] += ((d.high - d.low) / d.open) * 100
       r.sums[2] += ((d.close - d.open) / d.open) * 100

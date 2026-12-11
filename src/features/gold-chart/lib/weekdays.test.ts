@@ -69,6 +69,7 @@ describe('weekdayStats', () => {
     expect(s.weeks).toBe(2)
     expect(s.rows[0].count).toBe(2)
     expect(s.rows[0].green).toEqual({ hit: 1, of: 2 })
+    expect(s.rows[0].red).toEqual({ hit: 1, of: 2 })
     expect(s.rows[0].avgRange).toBeCloseTo((600 + 300) / 2)
   })
 

@@ -84,6 +84,7 @@ export function RunStatsCard({
   onSelect,
   loading,
   barCount,
+  children,
 }: {
   settings: RunStatsSettings
   onSettings: (next: Partial<RunStatsSettings>) => void
@@ -94,6 +95,8 @@ export function RunStatsCard({
   loading: boolean
   /** D1 bars in the chosen range */
   barCount: number
+  /** Shown under the rules, e.g. the clicked rule's history */
+  children?: React.ReactNode
 }) {
   const setRule = (id: string, next: Partial<RunRule>) =>
     onSettings({
@@ -327,6 +330,7 @@ export function RunStatsCard({
             · เขียว/แดง = กลับตัว/จบแล้ว
           </p>
         </div>
+        {children}
       </CardContent>
     </Card>
   )

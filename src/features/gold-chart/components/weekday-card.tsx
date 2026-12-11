@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { type Candle } from '../lib/candles'
+import { type Group } from '../lib/groups'
 import { rangeBounds } from '../lib/runs'
 import {
   BIG_GAP_POINTS,
@@ -26,7 +27,48 @@ import {
   weekdayStats,
   weekHistory,
 } from '../lib/weekdays'
-import { WeekHistory } from './week-history'
+import { GroupHistory, type GroupFilter } from './group-history'
+
+const DAY = 86400
+// High/Low filters count complete weeks only, like the "เป็น High/Low สัปดาห์" columns
+const WEEK_FILTERS: GroupFilter[] = [
+  { id: 'all', label: 'ทั้งหมด', keep: () => true },
+  { id: 'up', label: 'สัปดาห์ขึ้น', keep: (g) => g.dir > 0 },
+  { id: 'down', label: 'สัปดาห์ลง', keep: (g) => g.dir < 0 },
+  {
+    id: 'monLow',
+    label: 'จันทร์ทำ Low',
+    keep: (g) => g.complete && g.lowSlot === 0,
+  },
+  {
+    id: 'monHigh',
+    label: 'จันทร์ทำ High',
+    keep: (g) => g.complete && g.highSlot === 0,
+  },
+  {
+    id: 'friHigh',
+    label: 'ศุกร์ทำ High',
+    keep: (g) => g.complete && g.highSlot === 4,
+  },
+  {
+    id: 'friLow',
+    label: 'ศุกร์ทำ Low',
+    keep: (g) => g.complete && g.lowSlot === 4,
+  },
+]
+const shortFmt = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+})
+const longFmt = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+const weekLabel = (g: Group) =>
+  `${shortFmt.format(new Date(g.start * 1000))} – ${longFmt.format(new Date((g.start + 4 * DAY) * 1000))}`
 
 const RANGES = ['all', '10y', '5y', '1y'] as const
 type Range = (typeof RANGES)[number]
@@ -369,7 +411,20 @@ export function WeekdayCard({
               </div>
             </div>
 
-            <WeekHistory weeks={stats.history} onPick={onPick} />
+            <GroupHistory
+              title='ประวัติรายสัปดาห์'
+              unit='สัปดาห์'
+              groups={stats.history}
+              filters={WEEK_FILTERS}
+              slotLabels={['จ', 'อ', 'พ', 'พฤ', 'ศ']}
+              summaryLabel='W1'
+              dateLabel={weekLabel}
+              incompleteLabel={(g, latest) =>
+                latest ? 'ยังไม่จบสัปดาห์' : `มี ${g.bars.length} วัน (วันหยุด)`
+              }
+              legend='H / L = วันที่ทำ High / Low ของสัปดาห์ · เส้นประม่วง = High/Low วันจันทร์ · แท่งขวาบนพื้นเทา = W1 สรุปจากจันทร์ถึงศุกร์ · ตัวกรอง High/Low นับเฉพาะสัปดาห์ที่ครบ 5 วัน'
+              onPick={(g) => onPick(g.bars[0].index)}
+            />
           </>
         )}
       </CardContent>

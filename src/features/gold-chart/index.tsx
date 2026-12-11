@@ -47,14 +47,8 @@ import {
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
-import { RunHistory } from './components/run-history'
-import {
-  RUN_HELD_COLOR,
-  RUN_REVERSED_COLOR,
-  RunStatsCard,
-} from './components/run-stats-card'
+import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
-import { WeekdayCard } from './components/weekday-card'
 import { useCandles, usePriceSource } from './data/queries'
 import { useRunStatsSettings } from './data/run-settings'
 import {
@@ -493,15 +487,21 @@ export function GoldChart() {
     nonce: number
   } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [runSettings, setRunSettings] = useRunStatsSettings()
-  const [runActive, setRunActive] = useState<string | null>(null)
+  const [runSettings] = useRunStatsSettings()
+  const runActive = search.run ?? null
 
   const setTf = (next: Timeframe) => {
     setSelected(null)
     setPage(0)
     setVisible(null)
     navigate({
-      search: { tf: next === DEFAULT_TIMEFRAME ? undefined : next },
+      search: (s) => ({
+        ...s,
+        tf: next === DEFAULT_TIMEFRAME ? undefined : next,
+        // The run dots are D1 bars
+        run: next === 'D1' ? s.run : undefined,
+        at: undefined,
+      }),
     })
   }
 
@@ -600,15 +600,6 @@ export function GoldChart() {
       ),
     [d1.data, point, runSettings.rules, runSettings.lookahead, runBounds]
   )
-  const runBarCount = useMemo(
-    () =>
-      (d1.data ?? []).filter(
-        (c) =>
-          (runBounds[0] === undefined || c.server >= runBounds[0]) &&
-          (runBounds[1] === undefined || c.server <= runBounds[1])
-      ).length,
-    [d1.data, runBounds]
-  )
   const runRuleIdx = runSettings.rules.findIndex((r) => r.id === runActive)
   /** The clicked rule's bars, only while the chart shows D1 */
   const runActiveBars = useMemo(
@@ -618,10 +609,9 @@ export function GoldChart() {
         : null,
     [tf, runRuleIdx, runResults]
   )
-  const selectRunRule = (id: string | null) => {
-    setRunActive(id)
+  const clearRunRule = () => {
     setPage(0)
-    if (id && tf !== 'D1') setTf('D1')
+    navigate({ search: (s) => ({ ...s, run: undefined }) })
   }
 
   // Newest first, as a table of history usually reads
@@ -688,23 +678,23 @@ export function GoldChart() {
     [filtered]
   )
   const chartCardRef = useRef<HTMLDivElement>(null)
-  // A history card: show that D1 bar on the chart and pick its table row
-  const pickRunBar = (index: number) => {
-    if (tf !== 'D1') setTf('D1')
+  // ?at= from a statistics history card: open that bar and pick its table row
+  const at = search.at
+  useEffect(() => {
+    const data = candles.data
+    if (at === undefined || !data?.length) return
+    let index = data.findIndex((c) => c.server >= at)
+    if (index < 0) index = data.length - 1
+    // Acting on a link (?at=) once its bars have loaded, then dropping it from the URL
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelected(index)
     setScrollTo({ index, nonce: Date.now() })
     const pos = filtered.findIndex((r) => r.index === index)
     setPage(pos >= 0 ? Math.floor(pos / PAGE_SIZE) : 0)
-    // After the table has scrolled its own row into view
-    setTimeout(
-      () =>
-        chartCardRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        }),
-      100
-    )
-  }
+    navigate({ search: (s) => ({ ...s, at: undefined }), replace: true })
+    // Once per ?at=, when the bars are there
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, candles.data])
   const onRowClick = (index: number) => {
     setSelected(index)
     setScrollTo({ index, nonce: Date.now() })
@@ -1538,35 +1528,6 @@ export function GoldChart() {
           </CardContent>
         </Card>
 
-        <RunStatsCard
-          settings={runSettings}
-          onSettings={setRunSettings}
-          results={runResults}
-          activeId={runActive}
-          onSelect={selectRunRule}
-          loading={d1.isLoading}
-          barCount={runBarCount}
-        >
-          {runRuleIdx >= 0 && d1.data && (
-            <RunHistory
-              key={runActive}
-              title={ruleLabel(runSettings.rules[runRuleIdx])}
-              candles={d1.data}
-              bars={runResults[runRuleIdx].bars}
-              lookahead={runSettings.lookahead}
-              point={point}
-              onPick={pickRunBar}
-            />
-          )}
-        </RunStatsCard>
-
-        <WeekdayCard
-          candles={d1.data ?? []}
-          point={point}
-          loading={d1.isLoading}
-          onPick={pickRunBar}
-        />
-
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
             <span className='w-20 text-sm text-muted-foreground'>
@@ -1754,7 +1715,7 @@ export function GoldChart() {
               <span className='w-20 text-sm text-muted-foreground'>
                 วิ่ง/กลับตัว
               </span>
-              <Chip active onClick={() => selectRunRule(null)}>
+              <Chip active onClick={clearRunRule}>
                 {ruleLabel(runSettings.rules[runRuleIdx])}
                 <X className='size-3.5' />
               </Chip>
@@ -1772,7 +1733,7 @@ export function GoldChart() {
                   onClick={() => {
                     setFilters(EMPTY_FILTERS)
                     setSetupFilter([])
-                    setRunActive(null)
+                    if (runActive) clearRunRule()
                     setPage(0)
                   }}
                 >

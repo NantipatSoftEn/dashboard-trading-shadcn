@@ -24,6 +24,7 @@ import {
   Coins,
   ListChecks,
   Calculator,
+  BarChart3,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -46,6 +47,11 @@ export const sidebarData: SidebarData = {
           title: 'กราฟทองคำ',
           url: '/gold-chart',
           icon: Coins,
+        },
+        {
+          title: 'สถิติทองคำ',
+          url: '/gold-stats',
+          icon: BarChart3,
         },
         {
           title: 'คำนวณ Lot',

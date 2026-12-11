@@ -29,6 +29,7 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedMarketHoursIndexRouteImport } from './routes/_authenticated/market-hours/index'
 import { Route as AuthenticatedLotCalculatorIndexRouteImport } from './routes/_authenticated/lot-calculator/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
+import { Route as AuthenticatedGoldStatsIndexRouteImport } from './routes/_authenticated/gold-stats/index'
 import { Route as AuthenticatedGoldChartIndexRouteImport } from './routes/_authenticated/gold-chart/index'
 import { Route as AuthenticatedEntryRulesIndexRouteImport } from './routes/_authenticated/entry-rules/index'
 import { Route as AuthenticatedEconomicCalendarIndexRouteImport } from './routes/_authenticated/economic-calendar/index'
@@ -146,6 +147,12 @@ const AuthenticatedHelpCenterIndexRoute =
     path: '/help-center/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedGoldStatsIndexRoute =
+  AuthenticatedGoldStatsIndexRouteImport.update({
+    id: '/gold-stats/',
+    path: '/gold-stats/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedGoldChartIndexRoute =
   AuthenticatedGoldChartIndexRouteImport.update({
     id: '/gold-chart/',
@@ -235,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/economic-calendar/': typeof AuthenticatedEconomicCalendarIndexRoute
   '/entry-rules/': typeof AuthenticatedEntryRulesIndexRoute
   '/gold-chart/': typeof AuthenticatedGoldChartIndexRoute
+  '/gold-stats/': typeof AuthenticatedGoldStatsIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/lot-calculator/': typeof AuthenticatedLotCalculatorIndexRoute
   '/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
@@ -266,6 +274,7 @@ export interface FileRoutesByTo {
   '/economic-calendar': typeof AuthenticatedEconomicCalendarIndexRoute
   '/entry-rules': typeof AuthenticatedEntryRulesIndexRoute
   '/gold-chart': typeof AuthenticatedGoldChartIndexRoute
+  '/gold-stats': typeof AuthenticatedGoldStatsIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
   '/lot-calculator': typeof AuthenticatedLotCalculatorIndexRoute
   '/market-hours': typeof AuthenticatedMarketHoursIndexRoute
@@ -300,6 +309,7 @@ export interface FileRoutesById {
   '/_authenticated/economic-calendar/': typeof AuthenticatedEconomicCalendarIndexRoute
   '/_authenticated/entry-rules/': typeof AuthenticatedEntryRulesIndexRoute
   '/_authenticated/gold-chart/': typeof AuthenticatedGoldChartIndexRoute
+  '/_authenticated/gold-stats/': typeof AuthenticatedGoldStatsIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/_authenticated/lot-calculator/': typeof AuthenticatedLotCalculatorIndexRoute
   '/_authenticated/market-hours/': typeof AuthenticatedMarketHoursIndexRoute
@@ -334,6 +344,7 @@ export interface FileRouteTypes {
     | '/economic-calendar/'
     | '/entry-rules/'
     | '/gold-chart/'
+    | '/gold-stats/'
     | '/help-center/'
     | '/lot-calculator/'
     | '/market-hours/'
@@ -365,6 +376,7 @@ export interface FileRouteTypes {
     | '/economic-calendar'
     | '/entry-rules'
     | '/gold-chart'
+    | '/gold-stats'
     | '/help-center'
     | '/lot-calculator'
     | '/market-hours'
@@ -398,6 +410,7 @@ export interface FileRouteTypes {
     | '/_authenticated/economic-calendar/'
     | '/_authenticated/entry-rules/'
     | '/_authenticated/gold-chart/'
+    | '/_authenticated/gold-stats/'
     | '/_authenticated/help-center/'
     | '/_authenticated/lot-calculator/'
     | '/_authenticated/market-hours/'
@@ -563,6 +576,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHelpCenterIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/gold-stats/': {
+      id: '/_authenticated/gold-stats/'
+      path: '/gold-stats'
+      fullPath: '/gold-stats/'
+      preLoaderRoute: typeof AuthenticatedGoldStatsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/gold-chart/': {
       id: '/_authenticated/gold-chart/'
       path: '/gold-chart'
@@ -676,6 +696,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEconomicCalendarIndexRoute: typeof AuthenticatedEconomicCalendarIndexRoute
   AuthenticatedEntryRulesIndexRoute: typeof AuthenticatedEntryRulesIndexRoute
   AuthenticatedGoldChartIndexRoute: typeof AuthenticatedGoldChartIndexRoute
+  AuthenticatedGoldStatsIndexRoute: typeof AuthenticatedGoldStatsIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
   AuthenticatedLotCalculatorIndexRoute: typeof AuthenticatedLotCalculatorIndexRoute
   AuthenticatedMarketHoursIndexRoute: typeof AuthenticatedMarketHoursIndexRoute
@@ -695,6 +716,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedEconomicCalendarIndexRoute,
   AuthenticatedEntryRulesIndexRoute: AuthenticatedEntryRulesIndexRoute,
   AuthenticatedGoldChartIndexRoute: AuthenticatedGoldChartIndexRoute,
+  AuthenticatedGoldStatsIndexRoute: AuthenticatedGoldStatsIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
   AuthenticatedLotCalculatorIndexRoute: AuthenticatedLotCalculatorIndexRoute,
   AuthenticatedMarketHoursIndexRoute: AuthenticatedMarketHoursIndexRoute,

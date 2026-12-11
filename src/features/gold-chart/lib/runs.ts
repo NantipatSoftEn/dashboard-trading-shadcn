@@ -80,7 +80,8 @@ export function ruleLabel(r: RunRule) {
 
 /**
  * Bars that reach the rule's run and whether each reversed.
- * `from`/`to` limit the run bars by broker time (Candle.server), inclusive.
+ * `from`/`to` limit the run bars by broker time (Candle.server), inclusive; `keep`
+ * drops run bars by index (the reversal still looks at every bar after them).
  */
 export function runStats(
   candles: Candle[],
@@ -88,7 +89,8 @@ export function runStats(
   rule: RunRule,
   lookahead: number,
   from?: number,
-  to?: number
+  to?: number,
+  keep?: (index: number) => boolean
 ): RuleResult {
   const bars: RunBar[] = []
   const up: SideStats = { reached: 0, reversed: 0, pending: 0 }
@@ -99,6 +101,7 @@ export function runStats(
     const c = candles[i]
     if (from !== undefined && c.server < from) continue
     if (to !== undefined && c.server > to) continue
+    if (keep && !keep(i)) continue
     const run = (c.high - c.low) / point
     if (run + eps < rule.minRun) continue
     const r = reversalFrom(candles, i, lookahead)
@@ -130,13 +133,6 @@ export function runStats(
 
 export const RUN_RANGES = ['all', '10y', '5y', '1y', 'chart'] as const
 export type RunRange = (typeof RUN_RANGES)[number]
-export const RUN_RANGE_LABEL: Record<RunRange, string> = {
-  all: 'ทั้งหมด',
-  '10y': '10 ปี',
-  '5y': '5 ปี',
-  '1y': '1 ปี',
-  chart: 'ตามกราฟ',
-}
 
 const YEAR = 365.25 * 86400
 

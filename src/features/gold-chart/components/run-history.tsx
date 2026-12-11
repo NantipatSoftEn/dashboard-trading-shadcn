@@ -3,7 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { type Candle } from '../lib/candles'
+import { type PhaseBar } from '../lib/phases'
 import { type RunBar } from '../lib/runs'
+import { PhaseChip } from './phase-chip'
 
 /** Bars drawn before the run bar */
 const HISTORY_BEFORE = 5
@@ -149,6 +151,7 @@ export function RunHistory({
   lookahead,
   point,
   onPick,
+  phaseOf,
 }: {
   title: string
   /** D1 bars, oldest first */
@@ -159,6 +162,8 @@ export function RunHistory({
   point: number
   /** Index of the clicked run bar in candles */
   onPick: (index: number) => void
+  /** Phase the run bar is counted under */
+  phaseOf?: (index: number) => PhaseBar | null
 }) {
   const [filter, setFilter] = useState<HistoryFilter>('all')
   const [page, setPage] = useState(0)
@@ -245,6 +250,13 @@ export function RunHistory({
                     {b.reversed ? '✓ กลับตัว' : b.pending ? 'รอ' : '✗ ไม่กลับ'}
                   </span>
                 </div>
+                {phaseOf && (
+                  <PhaseChip
+                    phase={phaseOf(b.index)}
+                    prefix='เฟส '
+                    className='self-start'
+                  />
+                )}
                 <MiniCandles
                   candles={candles}
                   bar={b}

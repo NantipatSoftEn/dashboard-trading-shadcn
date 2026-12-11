@@ -3,6 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { type Group } from '../lib/groups'
+import { type PhaseBar, phaseColor } from '../lib/phases'
+import { PHASE_FILTER_LABEL, phaseKey } from '../lib/stats-scope'
+import { PhaseChip } from './phase-chip'
 
 const PAGE = 12
 const UP = '#16a34a'
@@ -63,10 +66,12 @@ function GroupCandles({
   group,
   slotLabels,
   summaryLabel,
+  phaseOf,
 }: {
   group: Group
   slotLabels: string[]
   summaryLabel: string
+  phaseOf?: (index: number) => PhaseBar | null
 }) {
   const W = 240
   const H = 150
@@ -111,8 +116,21 @@ function GroupCandles({
         ))}
       {group.bars.map((b) => {
         const cx = slotX(b.slot)
+        const phase = phaseOf?.(b.index) ?? null
         return (
           <g key={b.index}>
+            {phase && (
+              <rect
+                x={cx - slot * 0.4}
+                y={0}
+                width={slot * 0.8}
+                height={4}
+                rx={1}
+                fill={phaseColor(phase)}
+              >
+                <title>{PHASE_FILTER_LABEL[phaseKey(phase)]}</title>
+              </rect>
+            )}
             <Candle
               cx={cx}
               body={slot * 0.55}
@@ -199,6 +217,8 @@ export function GroupHistory({
   incompleteLabel,
   legend,
   onPick,
+  phaseOf,
+  phasePrefix,
 }: {
   title: string
   /** Counted thing, e.g. สัปดาห์ / วัน */
@@ -214,6 +234,10 @@ export function GroupHistory({
   incompleteLabel: (g: Group, latest: boolean) => string
   legend: string
   onPick: (g: Group) => void
+  /** Phase each small bar is counted under; drawn as a strip above it */
+  phaseOf?: (index: number) => PhaseBar | null
+  /** Text before the group's phase (its first bar's), e.g. "เปิดสัปดาห์ " */
+  phasePrefix?: string
 }) {
   const [filter, setFilter] = useState(filters[0].id)
   const [page, setPage] = useState(0)
@@ -299,10 +323,18 @@ export function GroupHistory({
                     {up ? '▲ ขึ้น' : down ? '▼ ลง' : 'ทรงตัว'}
                   </span>
                 </div>
+                {phaseOf && (
+                  <PhaseChip
+                    phase={phaseOf(g.bars[0].index)}
+                    prefix={phasePrefix}
+                    className='self-start'
+                  />
+                )}
                 <GroupCandles
                   group={g}
                   slotLabels={slotLabels}
                   summaryLabel={summaryLabel}
+                  phaseOf={phaseOf}
                 />
                 {!g.complete && (
                   <div className='text-xs text-amber-600'>

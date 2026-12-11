@@ -128,6 +128,7 @@ export function WeekdayCard({
   }
   const cols = stats && {
     green: maxOf((i) => pct(stats.rows[i].green)),
+    red: maxOf((i) => pct(stats.rows[i].red)),
     range: maxOf((i) => stats.rows[i].avgRangePct),
     high: maxOf((i) => pct(stats.rows[i].weekHigh)),
     low: maxOf((i) => pct(stats.rows[i].weekLow)),
@@ -175,7 +176,27 @@ export function WeekdayCard({
                 <TableRow>
                   <TableHead>วัน</TableHead>
                   <TableHead className='text-right'>จำนวน</TableHead>
-                  <TableHead className='text-right'>แท่งเขียว</TableHead>
+                  <TableHead className='text-right'>
+                    <Tooltip>
+                      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
+                        แท่งเขียว
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        ปิดสูงกว่าเปิด (Close &gt; Open) · % ของวันนั้นทั้งหมด
+                      </TooltipContent>
+                    </Tooltip>
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    <Tooltip>
+                      <TooltipTrigger className='cursor-help underline decoration-dotted underline-offset-4'>
+                        แท่งแดง
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        ปิดต่ำกว่าเปิด (Close &lt; Open) ·
+                        วันที่ปิดเท่ากับเปิดพอดีไม่นับทั้งสองฝั่ง
+                      </TooltipContent>
+                    </Tooltip>
+                  </TableHead>
                   <TableHead className='text-right'>Range เฉลี่ย</TableHead>
                   <TableHead className='text-right'>Range % ราคา</TableHead>
                   <TableHead className='text-right'>เปลี่ยนเฉลี่ย</TableHead>
@@ -203,6 +224,11 @@ export function WeekdayCard({
                       className={`text-right ${cellTone(pct(r.green), cols!.green)}`}
                     >
                       {p(pct(r.green))}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right ${cellTone(pct(r.red), cols!.red)}`}
+                    >
+                      {p(pct(r.red))}
                     </TableCell>
                     <TableCell className='text-right'>
                       {r.avgRange === null ? '–' : `${n(r.avgRange)} จุด`}

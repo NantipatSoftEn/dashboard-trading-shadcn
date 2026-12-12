@@ -17,10 +17,18 @@ import {
 } from 'lightweight-charts'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/context/theme-provider'
-import { type CandleRow, isIntraday, type Timeframe } from '../lib/candles'
+import {
+  barWeekday,
+  type CandleRow,
+  chartTimeLabel,
+  isIntraday,
+  type Timeframe,
+  WEEKDAY_SHORT,
+} from '../lib/candles'
 import { type PhaseResult } from '../lib/phases'
 import { SD_BANDS, type SdBand, type SdPoint } from '../lib/sd-bands'
 import { type VwapBand, type VwapPoint } from '../lib/vwap'
+import { DayLabelPrimitive } from './day-label-primitive'
 import { PhasePrimitive } from './phase-primitive'
 import { RoundPrimitive } from './round-primitive'
 import { VwapPrimitive } from './vwap-primitive'
@@ -79,6 +87,8 @@ type CandleChartProps = {
   scrollTo: { index: number; nonce: number } | null
   onSelect: (index: number) => void
   onVisibleRange: (range: [number, number]) => void
+  /** D1 only: weekday letter under each bar while zoomed in */
+  dayLabels?: boolean
   /** Size of the chart box (it fills it) */
   className?: string
 }
@@ -102,6 +112,7 @@ export function CandleChart({
   scrollTo,
   onSelect,
   onVisibleRange,
+  dayLabels = false,
   className,
 }: CandleChartProps) {
   const { resolvedTheme } = useTheme()
@@ -113,6 +124,7 @@ export function CandleChart({
   const phasesRef = useRef<PhasePrimitive | null>(null)
   const vwapRef = useRef<VwapPrimitive | null>(null)
   const roundRef = useRef<RoundPrimitive | null>(null)
+  const dayRef = useRef<DayLabelPrimitive | null>(null)
   const sdRef = useRef<Map<SdLineKey, ISeriesApi<'Line'>> | null>(null)
   const shownKey = useRef<string | null>(null)
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
@@ -148,6 +160,9 @@ export function CandleChart({
     const roundPrimitive = new RoundPrimitive()
     series.attachPrimitive(roundPrimitive)
     roundRef.current = roundPrimitive
+    const dayPrimitive = new DayLabelPrimitive()
+    series.attachPrimitive(dayPrimitive)
+    dayRef.current = dayPrimitive
     sdRef.current = new Map(
       SD_LINE_KEYS.map((key) => {
         const k = key === 'mean' ? 0 : (Number(key.slice(1)) as SdBand)
@@ -187,6 +202,7 @@ export function CandleChart({
       phasesRef.current = null
       vwapRef.current = null
       roundRef.current = null
+      dayRef.current = null
       sdRef.current = null
     }
   }, [])
@@ -209,6 +225,9 @@ export function CandleChart({
   useEffect(() => {
     chartRef.current?.applyOptions({
       timeScale: { timeVisible: isIntraday(tf), secondsVisible: false },
+      localization: {
+        timeFormatter: (t: Time) => chartTimeLabel(t as number, tf),
+      },
     })
     const priceFormat = {
       type: 'price' as const,
@@ -249,6 +268,26 @@ export function CandleChart({
   useEffect(() => {
     phasesRef.current?.setVisible(showPhases)
   }, [showPhases])
+
+  // Weekday letters under D1 bars (Sunday stubs in grey)
+  useEffect(() => {
+    const on = dayLabels && tf === 'D1'
+    dayRef.current?.setData(
+      on
+        ? rows.map((r) => {
+            const wd = barWeekday(r.display)
+            return {
+              time: r.display,
+              low: r.low,
+              text: WEEKDAY_SHORT[wd],
+              muted: wd === 0 || wd === 6,
+            }
+          })
+        : [],
+      on,
+      dark ? '#d4d4d8' : '#3f3f46'
+    )
+  }, [rows, tf, dayLabels, dark])
 
   useEffect(() => {
     vwapRef.current?.setData(vwap?.points ?? [], vwap?.bands ?? [], !!vwap)

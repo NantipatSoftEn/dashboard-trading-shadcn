@@ -3,8 +3,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { GoldStats } from '@/features/gold-stats'
 
 const goldStatsSearchSchema = z.object({
-  /** Tab: run-then-reverse (default), day of week, H4 inside the day */
-  tab: z.enum(['weekdays', 'h4']).optional().catch(undefined),
+  /** Tab: run-then-reverse (default), day of week, H4 inside the day, D1 bars by weekday */
+  tab: z.enum(['weekdays', 'h4', 'days']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/gold-stats/')({

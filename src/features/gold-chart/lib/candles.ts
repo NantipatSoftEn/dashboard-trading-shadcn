@@ -379,6 +379,20 @@ const THAI_MONTHS = [
 ]
 const pad = (n: number) => String(n).padStart(2, '0')
 
+/** Short Thai weekday by getUTCDay() (0 = Sunday). */
+export const WEEKDAY_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'] as const
+
+/** Weekday of a D1 bar's broker date (0 = Sunday). */
+export const barWeekday = (display: number) =>
+  new Date(display * 1000).getUTCDay()
+
+/** Crosshair time label: D1 gets its weekday, e.g. "พ. 10 ธ.ค. 2026". */
+export function chartTimeLabel(display: number, tf: Timeframe) {
+  if (tf === 'D1')
+    return `${WEEKDAY_SHORT[barWeekday(display)]}. ${formatBarTime(display, tf, 'thai')}`
+  return formatBarTime(display, tf, isIntraday(tf) ? 'server' : 'thai')
+}
+
 /** "10 ธ.ค. 2026 14:00", "10 ธ.ค. 2026" (D1/W1) or "ธ.ค. 2026" (MN1). */
 export function formatBarTime(display: number, tf: Timeframe, mode: TimeMode) {
   const d = new Date(display * 1000)

@@ -45,16 +45,17 @@ import {
   SD_COLOR,
 } from './components/candle-chart'
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
+import { DAY_LABEL_MAX_BARS } from './components/day-label-primitive'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
 import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
 import { VWAP_COLOR } from './components/vwap-primitive'
-import { useCandles, usePriceSource } from './data/queries'
 import {
   loadPhaseSettings,
   PHASE_STORAGE_KEY,
   type PhaseSettings,
 } from './data/phase-settings'
+import { useCandles, usePriceSource } from './data/queries'
 import { useRunStatsSettings } from './data/run-settings'
 import {
   barIndexAt,
@@ -188,6 +189,16 @@ function loadRoundSettings(): RoundSettings {
 }
 
 const SD_MARKER_COLOR = '#ea580c'
+
+const DAY_LABEL_STORAGE_KEY = 'gold-chart.day-labels'
+
+function loadDayLabels() {
+  try {
+    return localStorage.getItem(DAY_LABEL_STORAGE_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
 
 const SETUP_STORAGE_KEY = 'gold-chart.setups'
 
@@ -465,6 +476,11 @@ export function GoldChart() {
     })
   }
   const [roundShown, setRoundShown] = useState<number | null>(null)
+  const [dayLabels, setDayLabelsState] = useState(loadDayLabels)
+  const setDayLabels = (v: boolean) => {
+    setDayLabelsState(v)
+    localStorage.setItem(DAY_LABEL_STORAGE_KEY, String(v))
+  }
   const [setupFilter, setSetupFilter] = useState<SetupSide[]>([])
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
@@ -1332,6 +1348,22 @@ export function GoldChart() {
                     ))}
                   </div>
                 </div>
+                {tf === 'D1' && (
+                  <div className='flex items-center gap-2'>
+                    <Switch
+                      id='show-days'
+                      checked={dayLabels}
+                      onCheckedChange={setDayLabels}
+                    />
+                    <Label
+                      htmlFor='show-days'
+                      className='text-sm font-normal'
+                      title={`ตัวอักษรวัน (จ อ พ พฤ ศ) ใต้แท่ง D1 เมื่อซูมเข้าไม่เกิน ${DAY_LABEL_MAX_BARS} แท่ง · อา = แท่งสั้นวันอาทิตย์`}
+                    >
+                      วัน
+                    </Label>
+                  </div>
+                )}
                 <div className='flex items-center gap-2'>
                   <Switch
                     id='show-trades'
@@ -1411,6 +1443,7 @@ export function GoldChart() {
                 scrollTo={scrollTo}
                 onSelect={onChartSelect}
                 onVisibleRange={onVisibleRange}
+                dayLabels={dayLabels}
                 className={full ? 'min-h-0 flex-1' : CHART_HEIGHT}
               />
             )}

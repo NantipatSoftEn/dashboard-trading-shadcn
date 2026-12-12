@@ -15,6 +15,7 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { timeAgo } from '@/features/accounts/lib/account'
+import { DayCandlesCard } from '@/features/gold-chart/components/day-candles-card'
 import { H4DayCard } from '@/features/gold-chart/components/h4-day-card'
 import { PhaseChip } from '@/features/gold-chart/components/phase-chip'
 import { RunHistory } from '@/features/gold-chart/components/run-history'
@@ -345,6 +346,7 @@ export function GoldStats() {
             <TabsTrigger value='runs'>วิ่งแล้วกลับตัว</TabsTrigger>
             <TabsTrigger value='weekdays'>วันในสัปดาห์</TabsTrigger>
             <TabsTrigger value='h4'>แท่ง H4 ในวัน</TabsTrigger>
+            <TabsTrigger value='days'>แท่งตามวัน</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -368,6 +370,16 @@ export function GoldStats() {
             scope={scope}
             phaseOf={phaseOf}
             phaseFiltered={phaseFiltered}
+          />
+        ) : tab === 'days' ? (
+          <DayCandlesCard
+            candles={d1.data ?? []}
+            point={point}
+            digits={digits}
+            loading={d1.isLoading || (!d1.data && !!symbol)}
+            onPick={(i) => openChart('D1', d1.data, i)}
+            scope={scope}
+            phaseOf={phaseOf}
           />
         ) : tab === 'h4' ? (
           <H4DayCard

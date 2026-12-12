@@ -25,6 +25,7 @@ import {
   ListChecks,
   Calculator,
   BarChart3,
+  NotebookPen,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -52,6 +53,11 @@ export const sidebarData: SidebarData = {
           title: 'สถิติทองคำ',
           url: '/gold-stats',
           icon: BarChart3,
+        },
+        {
+          title: 'บันทึก',
+          url: '/blog',
+          icon: NotebookPen,
         },
         {
           title: 'คำนวณ Lot',

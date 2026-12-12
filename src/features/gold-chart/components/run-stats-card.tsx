@@ -18,7 +18,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { type RunStatsSettings } from '../data/run-settings'
-import { HeadTip } from './head-tip'
 import {
   DEFAULT_LOOKAHEAD,
   DEFAULT_RUN_RULES,
@@ -27,6 +26,7 @@ import {
   type RunRule,
   type SideStats,
 } from '../lib/runs'
+import { HeadTip } from './head-tip'
 
 export const RUN_REVERSED_COLOR = '#16a34a'
 export const RUN_HELD_COLOR = '#9ca3af'

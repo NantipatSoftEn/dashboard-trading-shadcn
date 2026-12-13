@@ -17,8 +17,13 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { RuleDiagram } from './components/rule-diagram'
-import { RULE_STEPS, type RuleStep } from './lib/rules'
-import { type Side } from './lib/scenario'
+import { STEPS, type RuleStep } from './lib/rules'
+import {
+  SCENARIOS,
+  type ExampleId,
+  type Scenario,
+  type Side,
+} from './lib/scenario'
 
 const route = getRouteApi('/_authenticated/entry-rules/')
 
@@ -26,6 +31,9 @@ export function EntryRules() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const side: Side = search.side ?? 'buy'
+  const ex: ExampleId = search.ex ?? 'red'
+  const scenario = SCENARIOS[ex]
+  const steps = STEPS[ex]
 
   return (
     <>
@@ -47,19 +55,43 @@ export function EntryRules() {
               ข้อเท่านั้นถึงเข้าเทรด
             </p>
           </div>
-          <Tabs
-            value={side}
-            onValueChange={(v) =>
-              navigate({
-                search: { side: v === 'sell' ? 'sell' : undefined },
-              })
-            }
-          >
-            <TabsList>
-              <TabsTrigger value='buy'>Buy</TabsTrigger>
-              <TabsTrigger value='sell'>Sell</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Tabs
+              value={ex}
+              onValueChange={(v) =>
+                navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    ex: v === 'green' ? 'green' : undefined,
+                  }),
+                })
+              }
+            >
+              <TabsList>
+                <TabsTrigger value='red'>
+                  ตัวอย่าง 1 ·{' '}
+                  {side === 'buy' ? 'ลงก่อนแล้วขึ้น' : 'ขึ้นก่อนแล้วลง'}
+                </TabsTrigger>
+                <TabsTrigger value='green'>ตัวอย่าง 2 · แบบเดิม</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Tabs
+              value={side}
+              onValueChange={(v) =>
+                navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    side: v === 'sell' ? 'sell' : undefined,
+                  }),
+                })
+              }
+            >
+              <TabsList>
+                <TabsTrigger value='buy'>Buy</TabsTrigger>
+                <TabsTrigger value='sell'>Sell</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
 
         <Alert>
@@ -70,6 +102,11 @@ export function EntryRules() {
               รูปทุกข้อเป็นราคาจำลองฉากเดียวกันต่อเนื่อง ข้อถัดไปเพิ่มแท่งใหม่
               แท่งของข้อนั้นมีกรอบสีส้ม
               {side === 'sell' && ' ฝั่ง Sell คือรูปฝั่ง Buy กลับหัว'}{' '}
+              {ex === 'red'
+                ? side === 'buy'
+                  ? 'ตัวอย่าง 1 มีขาลงก่อน แท่งอ้างอิงคือแท่งแดงที่ body ยาวที่สุด ด้านบนของมันคือแนวต้านสำคัญที่ข้อ 6 ต้องชนแล้วทะลุ'
+                  : 'ตัวอย่าง 1 มีขาขึ้นก่อน แท่งอ้างอิงคือแท่งเขียวที่ body ยาวที่สุด ด้านล่างของมันคือแนวรับสำคัญที่ข้อ 6 ต้องชนแล้วทะลุ'
+                : 'ตัวอย่าง 2 คือรูปแบบเดิม ข้อ 6 ชนด้านล่างแท่งอ้างอิง (จุดเปิด) ยังไม่ใช่ด้านบนของแท่งสำคัญตามที่ตกลงใหม่'}{' '}
               ถ้าข้อไหนผิด บอกเลขข้อในแชทได้เลย ส่วน
               &quot;จุดที่โปรแกรมตอนนี้ยังทำต่าง&quot; คือสิ่งที่ต้องแก้ในสัญญาณ
               กฎ 8 ข้อ ของ{' '}
@@ -82,18 +119,31 @@ export function EntryRules() {
         </Alert>
 
         <div className='grid gap-4 lg:grid-cols-2'>
-          {RULE_STEPS.map((step) => (
-            <RuleCard key={step.num} step={step} side={side} />
+          {steps.map((step) => (
+            <RuleCard
+              key={`${ex}-${step.num}`}
+              step={step}
+              side={side}
+              scenario={scenario}
+            />
           ))}
         </div>
 
-        <ProgramDiffs />
+        <ProgramDiffs steps={steps} />
       </Main>
     </>
   )
 }
 
-function RuleCard({ step, side }: { step: RuleStep; side: Side }) {
+function RuleCard({
+  step,
+  side,
+  scenario,
+}: {
+  step: RuleStep
+  side: Side
+  scenario: Scenario
+}) {
   return (
     <Card id={`rule-${step.num}`} className='gap-3'>
       <CardHeader>
@@ -111,7 +161,7 @@ function RuleCard({ step, side }: { step: RuleStep; side: Side }) {
       </CardHeader>
       <CardContent className='flex flex-col gap-3'>
         <div className='rounded-md border bg-muted/30 p-2'>
-          <RuleDiagram step={step} side={side} />
+          <RuleDiagram step={step} side={side} scenario={scenario} />
         </div>
         <p className='text-sm leading-relaxed'>{step.meaning[side]}</p>
         {step.programToday && (
@@ -160,8 +210,8 @@ function RuleCard({ step, side }: { step: RuleStep; side: Side }) {
   )
 }
 
-function ProgramDiffs() {
-  const diffs = RULE_STEPS.filter((s) => s.programToday)
+function ProgramDiffs({ steps }: { steps: RuleStep[] }) {
+  const diffs = steps.filter((s) => s.programToday)
   return (
     <Card>
       <CardHeader>

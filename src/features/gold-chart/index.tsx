@@ -223,7 +223,24 @@ const SETUP_FIELDS: {
   step: number
   min: number
 }[] = [
-  { key: 'swing', label: 'Swing: แท่งซ้าย/ขวา', step: 1, min: 1 },
+  {
+    key: 'bodyBars',
+    label: 'แท่งอ้างอิง: body ยาวสุดในกี่แท่ง',
+    step: 1,
+    min: 1,
+  },
+  {
+    key: 'bodyAtr',
+    label: 'แท่งอ้างอิง: body อย่างน้อย (× ATR)',
+    step: 0.1,
+    min: 0,
+  },
+  {
+    key: 'paAtr',
+    label: 'ข้อ 5 PA แท่งคู่: body อย่างน้อย (× ATR)',
+    step: 0.1,
+    min: 0,
+  },
   {
     key: 'tolAtr',
     label: 'นับว่าเลยเส้นเมื่อเกิน (× ATR)',
@@ -231,13 +248,11 @@ const SETUP_FIELDS: {
     min: 0,
   },
   {
-    key: 'touchAtr',
-    label: 'ข้อ 8: ย่อแตะเส้นภายใน (× ATR)',
-    step: 0.1,
-    min: 0,
+    key: 'maxBars',
+    label: 'ข้อ 1–8 และ Limit ต้องจบใน (แท่ง)',
+    step: 1,
+    min: 8,
   },
-  { key: 'maxBars', label: 'ข้อ 1–8 ต้องจบใน (แท่ง)', step: 1, min: 8 },
-  { key: 'bufferPts', label: 'เผื่อ spread SL/TP (จุด)', step: 10, min: 0 },
 ]
 
 const BUY_COLOR = '#2563eb'
@@ -829,11 +844,11 @@ export function GoldChart() {
     if (showSetups && showPending && pendingSetup) {
       const p = pendingSetup
       const buy = p.side === 'buy'
-      return [
+      const list: ChartPriceLine[] = [
         {
           price: p.level,
           color: '#f59e0b',
-          title: buy ? 'S รับ' : 'R ต้าน',
+          title: buy ? 'T ต้านสำคัญ' : 'T รับสำคัญ',
           dashed: true,
         },
         {
@@ -849,6 +864,20 @@ export function GoldChart() {
           dashed: true,
         },
       ]
+      if (p.support !== null)
+        list.push({
+          price: p.support,
+          color: '#0d9488',
+          title: buy ? 'P รับกลับตัว' : 'P ต้านกลับตัว',
+          dashed: true,
+        })
+      if (p.limit !== null)
+        list.push({
+          price: p.limit,
+          color: buy ? BUY_COLOR : SELL_COLOR,
+          title: buy ? 'Buy Limit' : 'Sell Limit',
+        })
+      return list
     }
     if (!showSetups || !activeSetup) return []
     const s = activeSetup
@@ -857,16 +886,16 @@ export function GoldChart() {
       {
         price: s.level,
         color: '#f59e0b',
-        title: buy ? 'S รับ' : 'R ต้าน',
+        title: buy ? 'T ต้านสำคัญ' : 'T รับสำคัญ',
         dashed: true,
       },
       {
         price: s.entry,
         color: buy ? BUY_COLOR : SELL_COLOR,
-        title: buy ? 'Buy' : 'Sell',
+        title: buy ? 'Buy Limit' : 'Sell Limit',
       },
-      { price: s.sl, color: '#dc2626', title: 'SL', dashed: true },
-      { price: s.tp, color: '#16a34a', title: 'TP', dashed: true },
+      { price: s.sl, color: '#dc2626', title: 'SL = P', dashed: true },
+      { price: s.tp, color: '#16a34a', title: 'TP = R', dashed: true },
     ]
   }, [showSetups, activeSetup, showPending, pendingSetup])
 
@@ -1100,8 +1129,10 @@ export function GoldChart() {
                             ตั้งค่ากฎ 8 ข้อ Entry Buy/Sell
                           </p>
                           <p className='text-xs text-muted-foreground'>
-                            ATR(14) ของแต่ละ TF · เข้าที่ราคาปิดแท่งข้อ 8 · SL
-                            ใต้ไส้แท่งข้อ 8 · TP ก่อนถึงเส้นต้านถัดไป
+                            ATR(14) ของแต่ละ TF · ข้อ 8 วาง Buy Limit ที่ Low
+                            (Sell Limit ที่ High) ของแท่งข้อ 8 · SL = P
+                            แนวรับ/ต้านกลับตัว · TP = R ต้านถัดไป · ไม่บวกลบ
+                            spread
                           </p>
                           <Link
                             to='/entry-rules'
@@ -1572,17 +1603,19 @@ export function GoldChart() {
                       ถึงข้อ {pendingSetup.steps.length}/8
                     </span>
                     <span>
-                      · รอข้อ {pendingSetup.steps.length + 1}{' '}
-                      {
-                        SETUP_STEPS[pendingSetup.steps.length][
-                          pendingSetup.side
-                        ]
-                      }
+                      {pendingSetup.limit !== null
+                        ? `· วาง ${pendingSetup.side === 'buy' ? 'Buy' : 'Sell'} Limit ที่ ${pendingSetup.limit.toFixed(digits)} รอราคามาจับ`
+                        : `· รอข้อ ${pendingSetup.steps.length + 1} ${
+                            SETUP_STEPS[pendingSetup.steps.length][
+                              pendingSetup.side
+                            ]
+                          }`}
                     </span>
                     <span>
-                      · {pendingSetup.side === 'buy' ? 'S' : 'R'}{' '}
-                      {pendingSetup.level.toFixed(digits)} · เหลือ{' '}
-                      {pendingSetup.barsLeft} แท่งก่อนหมดเวลา
+                      · T {pendingSetup.level.toFixed(digits)}
+                      {pendingSetup.support !== null &&
+                        ` · P ${pendingSetup.support.toFixed(digits)}`}{' '}
+                      · เหลือ {pendingSetup.barsLeft} แท่งก่อนหมดเวลา
                     </span>
                     {pendingSetups.length > 1 && (
                       <span>
@@ -1606,7 +1639,7 @@ export function GoldChart() {
                     color: activeSetup.side === 'buy' ? BUY_COLOR : SELL_COLOR,
                   }}
                 >
-                  {activeSetup.side === 'buy' ? 'Buy' : 'Sell'} ที่{' '}
+                  {activeSetup.side === 'buy' ? 'Buy' : 'Sell'} Limit ที่{' '}
                   {activeSetup.entry.toFixed(digits)}
                 </span>
                 <span>

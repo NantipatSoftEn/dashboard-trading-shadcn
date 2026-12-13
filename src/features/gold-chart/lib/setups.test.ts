@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RED } from '@/features/entry-rules/lib/scenario'
 import { type OhlcBar } from './phases'
 import { detectPendingSetups, detectSetups, setupStats } from './setups'
 
@@ -10,81 +11,76 @@ const b = (
 ): OhlcBar => ({ open, high, low, close })
 
 /**
- * A Buy that follows the 8 rules:
- * swing high 6 (R body 124), older swing low 2 (S2 body 92),
- * reference swing low 9 (S = 105, W = 103).
+ * The Buy drawn on the /entry-rules page (example 1), then a bar that comes
+ * back to the Buy Limit and two bars that run to R.
+ * Reference 5 (T = 23, B = 17, W = 16.3), R = 27 (open of bar 2),
+ * L = 12.4 (bar 8), P = 12.6 (open of the PA bar 9), step 8 = bar 15
+ * (low 18 = the limit).
  */
+const page: OhlcBar[] = RED.candles.slice(0, 16).map((c) => ({ ...c }))
 const buyBars: OhlcBar[] = [
-  b(110, 111, 108, 109),
-  b(109, 110, 104, 105),
-  b(105, 106, 90, 92), // 2 older support S2
-  b(92, 99, 91, 98),
-  b(98, 103, 97, 102),
-  b(102, 121, 101, 120),
-  b(120, 126, 119, 124), // 6 swing high, R = 124
-  b(124, 125, 115, 116),
-  b(116, 117, 110, 111),
-  b(111, 112, 103, 105), // 9 reference: S = 105, W = 103
-  b(105, 110, 104, 109),
-  b(109, 114, 108, 113),
-  b(113, 114, 107, 108),
-  b(108, 109, 104, 104.5), // 13 step 1: below S
-  b(104.5, 105, 98, 99), // 14 step 2: below W
-  b(99, 100, 96, 97), // 15 step 3: lowest low
-  b(97, 99, 96.5, 98.5), // 16 step 4: higher low, S2 untouched
-  b(98.5, 103, 98, 102.5), // 17 step 5: closes above the previous high
-  b(102.5, 107, 102, 106.5), // 18 step 6: back above S
-  b(106.5, 112, 110, 111), // 19 step 7: below R
-  b(111, 111.5, 105.5, 107), // 20 step 8: dips to S, closes above
-  b(107, 115, 106, 114),
-  b(114, 124, 113, 123.8), // 22 reaches TP (R - 50 points)
+  ...RED.candles.map((c) => ({ ...c })), // 16 fills the limit at 18
+  b(21, 24, 20.8, 23.8), // 17
+  b(23.8, 27.2, 23.5, 27), // 18 reaches TP = R
 ]
 
 const POINT = 0.01
+const buysOf = (bars: OhlcBar[]) =>
+  detectSetups(bars, POINT).filter((s) => s.side === 'buy')
 
 describe('detectSetups', () => {
-  it('finds the 8 steps of a Buy and its TP', () => {
-    const buys = detectSetups(buyBars, POINT).filter((s) => s.side === 'buy')
+  it('finds the 8 steps of the page example, fills the limit and hits TP', () => {
+    const buys = buysOf(buyBars)
     expect(buys).toHaveLength(1)
     const s = buys[0]
-    expect(s.refIdx).toBe(9)
-    expect(s.steps).toEqual([13, 14, 15, 16, 17, 18, 19, 20])
-    expect(s.level).toBe(105)
-    expect(s.target).toBe(124)
-    expect(s.beyond).toBe(92)
-    expect(s.entry).toBe(107)
-    expect(s.sl).toBeCloseTo(105, 6)
-    expect(s.tp).toBeCloseTo(123.5, 6)
+    expect(s.refIdx).toBe(5)
+    expect(s.steps).toEqual([6, 7, 8, 9, 9, 12, 13, 15])
+    expect(s.level).toBe(23)
+    expect(s.wick).toBe(16.3)
+    expect(s.target).toBe(27)
+    expect(s.support).toBe(12.6)
+    expect(s.entry).toBe(18)
+    expect(s.fillIdx).toBe(16)
+    expect(s.sl).toBe(12.6)
+    expect(s.tp).toBe(27)
     expect(s.outcome).toBe('tp')
-    expect(s.exitIdx).toBe(22)
-    expect(s.points).toBeCloseTo(1650, 3)
+    expect(s.exitIdx).toBe(18)
+    expect(s.points).toBeCloseTo(900, 3)
   })
 
   it('finds the same setup as a Sell when the chart is upside down', () => {
     const mirrored = buyBars.map((x) => b(-x.open, -x.low, -x.high, -x.close))
     const sells = detectSetups(mirrored, POINT).filter((s) => s.side === 'sell')
     expect(sells).toHaveLength(1)
-    expect(sells[0].steps).toEqual([13, 14, 15, 16, 17, 18, 19, 20])
-    expect(sells[0].entry).toBe(-107)
-    expect(sells[0].sl).toBeCloseTo(-105, 6)
-    expect(sells[0].tp).toBeCloseTo(-123.5, 6)
+    expect(sells[0].steps).toEqual([6, 7, 8, 9, 9, 12, 13, 15])
+    expect(sells[0].entry).toBe(-18)
+    expect(sells[0].sl).toBe(-12.6)
+    expect(sells[0].tp).toBe(-27)
     expect(sells[0].outcome).toBe('tp')
   })
 
-  it('drops the setup when the low reaches the next support (rule 4)', () => {
-    const bars = buyBars.map((x) => ({ ...x }))
-    bars[15] = b(99, 100, 91.5, 97) // down to S2 = 92
-    expect(detectSetups(bars, POINT).filter((s) => s.side === 'buy')).toEqual(
-      []
-    )
+  it('cancels the limit when price runs to R before coming back', () => {
+    const bars = [...page, b(21.3, 27.1, 21, 26.9), b(26.9, 27, 17, 17.5)]
+    expect(buysOf(bars)).toEqual([])
   })
 
-  it('counts SL when price falls under the step-8 low', () => {
-    const bars = buyBars.slice(0, 21)
-    bars.push(b(107, 108, 104, 104.5))
-    const [s] = detectSetups(bars, POINT).filter((x) => x.side === 'buy')
+  it('drops the setup when the pullback touches P (rule 7)', () => {
+    const bars = buyBars.map((x) => ({ ...x }))
+    bars[14] = b(20, 20.4, 12.6, 18.8)
+    expect(buysOf(bars)).toEqual([])
+  })
+
+  it('drops the setup when the reference is not the longest body', () => {
+    const bars = buyBars.map((x) => ({ ...x }))
+    bars[2] = b(27, 27.3, 20.2, 20.5) // body 6.5 > the reference's 6
+    expect(buysOf(bars).filter((s) => s.refIdx === 5)).toEqual([])
+  })
+
+  it('counts SL when price falls to P after the fill', () => {
+    const bars = [...page, b(21.3, 21.8, 17.9, 21), b(21, 21.2, 12, 12.5)]
+    const [s] = buysOf(bars)
     expect(s.outcome).toBe('sl')
-    expect(s.points).toBeCloseTo(-200, 3)
+    expect(s.points).toBeCloseTo(-540, 3)
     expect(setupStats([s])).toMatchObject({ count: 1, sl: 1, winPct: 0 })
   })
 
@@ -94,23 +90,31 @@ describe('detectSetups', () => {
 })
 
 describe('detectPendingSetups', () => {
-  it('shows the Buy forming on the newest bars, step 5 of 8', () => {
-    const bars = buyBars.slice(0, 18)
-    expect(detectSetups(bars, POINT).filter((s) => s.side === 'buy')).toEqual(
-      []
+  it('shows the Buy forming on the newest bars, step 6 of 8', () => {
+    const bars = buyBars.slice(0, 13)
+    expect(buysOf(bars)).toEqual([])
+    const p = detectPendingSetups(bars, POINT).find(
+      (s) => s.side === 'buy' && s.refIdx === 5
     )
-    const p = detectPendingSetups(bars, POINT).find((s) => s.side === 'buy')
     expect(p).toBeDefined()
-    expect(p!.refIdx).toBe(9)
-    expect(p!.steps).toEqual([13, 14, 15, 16, 17])
-    expect(p!.level).toBe(105)
-    expect(p!.target).toBe(124)
+    expect(p!.steps).toEqual([6, 7, 8, 9, 9, 12])
+    expect(p!.level).toBe(23)
+    expect(p!.support).toBe(12.6)
+    expect(p!.limit).toBeNull()
     expect(p!.barsLeft).toBeGreaterThan(0)
   })
 
-  it('drops a setup once it has all 8 steps', () => {
+  it('shows the Buy Limit waiting after step 8', () => {
+    const p = detectPendingSetups(page, POINT).find(
+      (s) => s.side === 'buy' && s.refIdx === 5
+    )
+    expect(p!.steps).toHaveLength(8)
+    expect(p!.limit).toBe(18)
+  })
+
+  it('drops a setup once its limit filled', () => {
     const p = detectPendingSetups(buyBars, POINT).filter(
-      (s) => s.side === 'buy' && s.refIdx === 9
+      (s) => s.side === 'buy' && s.refIdx === 5
     )
     expect(p).toEqual([])
   })

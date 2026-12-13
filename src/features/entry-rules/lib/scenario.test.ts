@@ -7,7 +7,7 @@ const body = (b: { open: number; close: number }) => Math.abs(b.close - b.open)
 /** The drawings have to obey the rules they explain. */
 describe('example 1: red reference, down leg first', () => {
   const c = RED.candles
-  const { T, B, W, R, S2, L } = RED.levels as Required<typeof RED.levels>
+  const { T, B, W, R, S2, L, P } = RED.levels as Required<typeof RED.levels>
   const at = (n: number) => RED_STEPS.find((s) => s.num === n)!.upto
 
   it('reference is the red candle with the longest body', () => {
@@ -30,27 +30,38 @@ describe('example 1: red reference, down leg first', () => {
   })
 
   it('walks the 8 rules on the bars the page highlights', () => {
-    expect(c[at(1)].close).toBeLessThan(B - 0.1 * drawnAtr(c, at(1)))
+    const atr = (i: number) => drawnAtr(c, i)
+    expect(c[at(1)].close).toBeLessThan(B - 0.1 * atr(at(1)))
     expect(c[at(1)].low).toBeGreaterThanOrEqual(W)
     expect(c[at(2)].low).toBeLessThan(W)
     expect(c[8].low).toBe(L)
     expect(Math.min(...c.slice(RED.ref + 1).map((b) => b.low))).toBe(L)
     expect(c[9].low).toBeGreaterThan(L)
-    expect(L).toBeGreaterThan(S2)
-    const b5 = c[at(5)]
-    expect(b5.close).toBeGreaterThan(b5.open)
-    expect(b5.close).toBeGreaterThan(c[at(5) - 1].high)
+    expect(L).toBeGreaterThan(S2 + 0.1 * atr(8))
+    // step 5: a long red + long green pair, P = the green open
+    const red = c[8]
+    const pa = c[9]
+    expect(red.close).toBeLessThan(red.open)
+    expect(pa.close).toBeGreaterThan(pa.open)
+    expect(pa.close).toBeGreaterThan(red.high)
+    expect(body(red)).toBeGreaterThanOrEqual(atr(8))
+    expect(body(pa)).toBeGreaterThanOrEqual(atr(9))
+    expect(pa.open).toBe(P)
     // nothing reaches T before step 6
     for (let i = RED.ref + 1; i < at(6); i++) expect(c[i].high).toBeLessThan(T)
     const b6 = c[at(6)]
     expect(b6.high).toBeGreaterThanOrEqual(T)
     expect(b6.close).toBeGreaterThan(T)
-    const b7 = c[at(7)]
-    expect(b7.high).toBeLessThan(R - 0.1 * drawnAtr(c, at(7)))
-    expect(b7.close).toBeGreaterThan(T)
+    // step 7: pulls back without reaching P, and R is not touched
+    for (let i = at(6) + 1; i <= at(8); i++) {
+      expect(c[i].low).toBeGreaterThan(P + 0.1 * atr(i))
+      expect(c[i].high).toBeLessThan(R)
+    }
+    expect(c[at(7)].close).toBeLessThan(c[at(6)].close)
+    // step 8: green close above the previous high -> Buy
     const b8 = c[at(8)]
-    expect(b8.low).toBeLessThanOrEqual(T + 0.5 * drawnAtr(c, at(8)))
-    expect(b8.close).toBeGreaterThan(T)
+    expect(b8.close).toBeGreaterThan(b8.open)
+    expect(b8.close).toBeGreaterThan(c[at(8) - 1].high)
     expect(b8.close).toBe(RED.levels.entry)
     expect(RED.levels.slStep8!).toBeLessThan(b8.low)
     expect(RED.levels.slWick!).toBeLessThan(W)

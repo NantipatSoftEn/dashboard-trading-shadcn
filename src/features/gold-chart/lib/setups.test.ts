@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type OhlcBar } from './phases'
-import { detectSetups, setupStats } from './setups'
+import { detectPendingSetups, detectSetups, setupStats } from './setups'
 
 const b = (
   open: number,
@@ -90,5 +90,28 @@ describe('detectSetups', () => {
 
   it('returns nothing for too few bars', () => {
     expect(detectSetups(buyBars.slice(0, 5), POINT)).toEqual([])
+  })
+})
+
+describe('detectPendingSetups', () => {
+  it('shows the Buy forming on the newest bars, step 5 of 8', () => {
+    const bars = buyBars.slice(0, 18)
+    expect(detectSetups(bars, POINT).filter((s) => s.side === 'buy')).toEqual(
+      []
+    )
+    const p = detectPendingSetups(bars, POINT).find((s) => s.side === 'buy')
+    expect(p).toBeDefined()
+    expect(p!.refIdx).toBe(9)
+    expect(p!.steps).toEqual([13, 14, 15, 16, 17])
+    expect(p!.level).toBe(105)
+    expect(p!.target).toBe(124)
+    expect(p!.barsLeft).toBeGreaterThan(0)
+  })
+
+  it('drops a setup once it has all 8 steps', () => {
+    const p = detectPendingSetups(buyBars, POINT).filter(
+      (s) => s.side === 'buy' && s.refIdx === 9
+    )
+    expect(p).toEqual([])
   })
 })

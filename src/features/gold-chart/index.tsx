@@ -102,6 +102,7 @@ import {
 } from './lib/sd-bands'
 import {
   DEFAULT_SETUP_PARAMS,
+  detectPendingSetups,
   detectSetups,
   type Setup,
   SETUP_STEPS,
@@ -245,7 +246,10 @@ const SELL_COLOR = '#db2777'
 const OUTCOME_LABEL = { tp: 'ถึง TP', sl: 'โดน SL', open: 'ยังไม่จบ' } as const
 
 /** Step numbers 1–7 of a setup as chart markers; steps on one bar share one label. */
-function stepMarkers(s: Setup, rows: { display: number }[]): ChartMarker[] {
+function stepMarkers(
+  s: Pick<Setup, 'side' | 'refIdx' | 'steps'>,
+  rows: { display: number }[]
+): ChartMarker[] {
   const byBar = new Map<number, number[]>()
   s.steps.slice(0, 7).forEach((idx, k) => {
     byBar.set(idx, [...(byBar.get(idx) ?? []), k + 1])
@@ -572,6 +576,15 @@ export function GoldChart() {
         : [],
     [candles.data, point, setupSettings.params, showSetups]
   )
+  /** Setups still forming on the newest bars, most advanced first */
+  const pendingSetups = useMemo(
+    () =>
+      showSetups
+        ? detectPendingSetups(candles.data ?? [], point, setupSettings.params)
+        : [],
+    [candles.data, point, setupSettings.params, showSetups]
+  )
+  const pendingSetup = pendingSetups[0] ?? null
   /** Setup by its entry bar (step 8) */
   const setupAt = useMemo(
     () => new Map(setups.map((s) => [s.steps[7], s])),
@@ -654,17 +667,22 @@ export function GoldChart() {
     }
   }, [filtered, setupAt])
 
-  // The setup drawn in full: the one the selected bar belongs to, else the newest
-  const activeSetup = useMemo<Setup | null>(() => {
-    if (!setups.length) return null
-    if (selected !== null) {
-      const hit = [...setups]
+  // The setup drawn in full: the one the selected bar belongs to, else the
+  // newest. With no bar selected, a setup forming on the newest bars wins.
+  const selectedSetup = useMemo<Setup | null>(() => {
+    if (selected === null) return null
+    return (
+      [...setups]
         .reverse()
-        .find((s) => s.refIdx <= selected && selected <= s.steps[7])
-      if (hit) return hit
-    }
-    return setups[setups.length - 1]
+        .find((s) => s.refIdx <= selected && selected <= s.steps[7]) ?? null
+    )
   }, [setups, selected])
+  const showPending = !selectedSetup && pendingSetup !== null
+  const activeSetup = useMemo<Setup | null>(() => {
+    if (selectedSetup) return selectedSetup
+    if (pendingSetup) return null
+    return setups.length ? setups[setups.length - 1] : null
+  }, [setups, selectedSetup, pendingSetup])
 
   // The chart reports its visible bars while panning; settle before filtering
   const visibleTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -764,8 +782,10 @@ export function GoldChart() {
       })
     }
     if (activeSetup) list.push(...stepMarkers(activeSetup, rows))
+    else if (showPending && pendingSetup)
+      list.push(...stepMarkers(pendingSetup, rows))
     return list
-  }, [showSetups, setups, rows, activeSetup])
+  }, [showSetups, setups, rows, activeSetup, showPending, pendingSetup])
   // Dots on bars that stretched past ±3 SD
   const sdMarkers = useMemo<ChartMarker[]>(
     () =>
@@ -806,6 +826,30 @@ export function GoldChart() {
     [markers, setupMarkers, sdMarkers, runMarkers]
   )
   const setupLines = useMemo<ChartPriceLine[]>(() => {
+    if (showSetups && showPending && pendingSetup) {
+      const p = pendingSetup
+      const buy = p.side === 'buy'
+      return [
+        {
+          price: p.level,
+          color: '#f59e0b',
+          title: buy ? 'S รับ' : 'R ต้าน',
+          dashed: true,
+        },
+        {
+          price: p.wick,
+          color: '#ec4899',
+          title: 'W ไส้',
+          dashed: true,
+        },
+        {
+          price: p.target,
+          color: '#16a34a',
+          title: buy ? 'R ต้านถัดไป' : 'S รับถัดไป',
+          dashed: true,
+        },
+      ]
+    }
     if (!showSetups || !activeSetup) return []
     const s = activeSetup
     const buy = s.side === 'buy'
@@ -824,7 +868,7 @@ export function GoldChart() {
       { price: s.sl, color: '#dc2626', title: 'SL', dashed: true },
       { price: s.tp, color: '#16a34a', title: 'TP', dashed: true },
     ]
-  }, [showSetups, activeSetup])
+  }, [showSetups, activeSetup, showPending, pendingSetup])
 
   const downloadCsv = () => {
     const csv = toCsv([...filtered].reverse(), digits, mode, setupAt)
@@ -1509,6 +1553,48 @@ export function GoldChart() {
                       roundShown > roundSettings.step &&
                       ` · ซูมออกมาก แสดงทุก $${roundShown}`}
                   </span>
+                )}
+              </div>
+            )}
+            {showSetups && (
+              <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+                <span className='font-medium text-foreground'>แท่งล่าสุด:</span>
+                {pendingSetup ? (
+                  <>
+                    <span
+                      className='font-medium'
+                      style={{
+                        color:
+                          pendingSetup.side === 'buy' ? BUY_COLOR : SELL_COLOR,
+                      }}
+                    >
+                      {pendingSetup.side === 'buy' ? 'Buy' : 'Sell'} กำลังก่อตัว
+                      ถึงข้อ {pendingSetup.steps.length}/8
+                    </span>
+                    <span>
+                      · รอข้อ {pendingSetup.steps.length + 1}{' '}
+                      {
+                        SETUP_STEPS[pendingSetup.steps.length][
+                          pendingSetup.side
+                        ]
+                      }
+                    </span>
+                    <span>
+                      · {pendingSetup.side === 'buy' ? 'S' : 'R'}{' '}
+                      {pendingSetup.level.toFixed(digits)} · เหลือ{' '}
+                      {pendingSetup.barsLeft} แท่งก่อนหมดเวลา
+                    </span>
+                    {pendingSetups.length > 1 && (
+                      <span>
+                        · มีอีก {pendingSetups.length - 1} ชุดที่กำลังก่อตัว
+                      </span>
+                    )}
+                    {selectedSetup && (
+                      <span>· กดแท่งล่าสุดเพื่อกลับมาดูชุดนี้บนกราฟ</span>
+                    )}
+                  </>
+                ) : (
+                  <span>ยังไม่มี setup ที่กำลังก่อตัว</span>
                 )}
               </div>
             )}

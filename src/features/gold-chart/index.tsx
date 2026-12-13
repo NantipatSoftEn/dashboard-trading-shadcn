@@ -87,6 +87,12 @@ import {
   PHASES,
 } from './lib/phases'
 import {
+  branchPath,
+  computeProjection,
+  type Projection,
+  projectionSupported,
+} from './lib/projection'
+import {
   DEFAULT_ROUND_SETTINGS,
   ROUND_STEPS,
   type RoundSettings,
@@ -200,6 +206,19 @@ function loadDayLabels() {
     return true
   }
 }
+
+const PROJECTION_STORAGE_KEY = 'gold-chart.projection'
+
+function loadProjection() {
+  try {
+    return localStorage.getItem(PROJECTION_STORAGE_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+/** Faded ghost path: more likely branch is drawn stronger */
+const projectionAlpha = (p: number) => 0.12 + 0.5 * p
 
 const SETUP_STORAGE_KEY = 'gold-chart.setups'
 
@@ -500,6 +519,11 @@ export function GoldChart() {
     setDayLabelsState(v)
     localStorage.setItem(DAY_LABEL_STORAGE_KEY, String(v))
   }
+  const [showProjection, setShowProjectionState] = useState(loadProjection)
+  const setShowProjection = (v: boolean) => {
+    setShowProjectionState(v)
+    localStorage.setItem(PROJECTION_STORAGE_KEY, String(v))
+  }
   const [setupFilter, setSetupFilter] = useState<SetupSide[]>([])
   const [filters, setFilters] = useState<CandleFilters>(EMPTY_FILTERS)
   const [follow, setFollow] = useState(false)
@@ -574,6 +598,44 @@ export function GoldChart() {
       ),
     [candles.data, tf, point, mode, phases, sdPoints]
   )
+  // Wall clock when the page opened: tells a finished day from one still running
+  const [openedAt] = useState(() => Date.now() / 1000)
+  const projection = useMemo(
+    () =>
+      showProjection && candles.data?.length
+        ? computeProjection(candles.data, tf, openedAt)
+        : null,
+    [candles.data, tf, showProjection, openedAt]
+  )
+  const projectionPaths = useMemo(() => {
+    const data = candles.data
+    if (!projection || !data?.length || !rows.length) return null
+    const lastRow = rows[rows.length - 1]
+    // chart time = broker time + this offset (Thai mode on intraday TFs)
+    const offset = lastRow.display - data[data.length - 1].server
+    const start = projection.current.start + offset
+    const end = projection.current.end + offset
+    const { odds, up, down } = projection
+    const path = (b: typeof up) =>
+      branchPath(
+        lastRow.display,
+        lastRow.close,
+        start,
+        end,
+        tf,
+        b.level,
+        b.target,
+        b.hit
+      )
+    return {
+      up: path(up),
+      down: path(down),
+      upAlpha: projectionAlpha(odds.breakHigh),
+      downAlpha: projectionAlpha(odds.breakLow),
+      upTitle: `↑ ${Math.round(odds.breakHigh * 100)}%`,
+      downTitle: `↓ ${Math.round(odds.breakLow * 100)}%`,
+    }
+  }, [projection, candles.data, rows, tf])
   const sdExtremeCount = useMemo(() => {
     let up = 0
     let down = 0
@@ -1423,6 +1485,25 @@ export function GoldChart() {
                     ))}
                   </div>
                 </div>
+                <div className='flex items-center gap-2'>
+                  <Switch
+                    id='show-projection'
+                    checked={showProjection}
+                    disabled={!projectionSupported(tf)}
+                    onCheckedChange={setShowProjection}
+                  />
+                  <Label
+                    htmlFor='show-projection'
+                    className='text-sm font-normal'
+                    title={
+                      projectionSupported(tf)
+                        ? 'เส้นจางล่วงหน้า: ดูว่าเมื่อวานปิดเหนือ High / ใต้ Low ของวันก่อนไหม แล้วให้โอกาสจากสถิติแท่งที่โหลดมา'
+                        : 'ไม่มีบน MN1'
+                    }
+                  >
+                    ล่วงหน้า
+                  </Label>
+                </div>
                 {tf === 'D1' && (
                   <div className='flex items-center gap-2'>
                     <Switch
@@ -1519,6 +1600,7 @@ export function GoldChart() {
                 onSelect={onChartSelect}
                 onVisibleRange={onVisibleRange}
                 dayLabels={dayLabels}
+                projection={projectionPaths}
                 className={full ? 'min-h-0 flex-1' : CHART_HEIGHT}
               />
             )}
@@ -1537,6 +1619,13 @@ export function GoldChart() {
                 ))}
                 <span>· เส้นประ = Equilibrium ของกรอบ</span>
               </div>
+            )}
+            {projection && (
+              <ProjectionLegend
+                projection={projection}
+                tf={tf}
+                digits={digits}
+              />
             )}
             {vwap && vwapPeriod && (
               <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
@@ -1987,5 +2076,55 @@ export function GoldChart() {
         accounts={accounts.data ?? []}
       />
     </>
+  )
+}
+
+const UP_FADED = 'rgba(22, 163, 74, 0.6)'
+const DOWN_FADED = 'rgba(220, 38, 38, 0.6)'
+
+const BIAS_TEXT = {
+  up: 'ปิดเหนือ High ของช่วงก่อนหน้า → bias ขึ้น',
+  down: 'ปิดใต้ Low ของช่วงก่อนหน้า → bias ลง',
+  none: 'ปิดอยู่ในกรอบของช่วงก่อนหน้า → ไม่มี bias',
+} as const
+
+function ProjectionLegend({
+  projection,
+  tf,
+  digits,
+}: {
+  projection: Projection
+  tf: Timeframe
+  digits: number
+}) {
+  const { bias, odds, up, down } = projection
+  const unit = tf === 'W1' ? 'สัปดาห์' : 'วัน'
+  const pct = (p: number) => `${Math.round(p * 100)}%`
+  const color =
+    bias === 'up' ? UP_FADED : bias === 'down' ? DOWN_FADED : undefined
+  return (
+    <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+      <span className='flex items-center gap-1.5'>
+        <span
+          className='inline-block h-0.5 w-4 rounded border-t border-dashed'
+          style={{ borderColor: color ?? 'currentColor' }}
+        />
+        ล่วงหน้า: {unit}ล่าสุดที่จบแล้ว{BIAS_TEXT[bias]}
+      </span>
+      <span>
+        {unit}
+        {projection.current.high === null ? 'ถัดไป' : 'นี้'}ทำ High ใหม่ (เกิน{' '}
+        {up.level.toFixed(digits)}){' '}
+        <b className='text-foreground'>{pct(odds.breakHigh)}</b>
+        {up.hit && ' ✓ ถึงแล้ว'} · ทำ Low ใหม่ (ต่ำกว่า{' '}
+        {down.level.toFixed(digits)}){' '}
+        <b className='text-foreground'>{pct(odds.breakLow)}</b>
+        {down.hit && ' ✓ ถึงแล้ว'}
+      </span>
+      <span>
+        จาก {odds.n.toLocaleString('en-US')} ครั้งในข้อมูลที่โหลด · เส้นจางกว่า
+        = โอกาสน้อยกว่า · เป็นสถิติ ไม่ใช่คำทำนาย
+      </span>
+    </div>
   )
 }

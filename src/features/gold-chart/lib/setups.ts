@@ -76,6 +76,23 @@ export type Setup = {
   points: number
 }
 
+/**
+ * A setup still forming on the newest bars: steps done so far, none failed,
+ * and its 30-bar window has not run out yet.
+ */
+export type PendingSetup = {
+  side: SetupSide
+  refIdx: number
+  /** Bar index of the steps reached so far (1 to 7 of them) */
+  steps: number[]
+  level: number
+  wick: number
+  target: number
+  beyond: number | null
+  /** Bars left in the window before the setup expires */
+  barsLeft: number
+}
+
 type Pivot = { idx: number; body: number }
 
 /** Swing lows of bars, each known `swing` bars after it. */
@@ -110,7 +127,7 @@ function detectBuy(
   bars: OhlcBar[],
   params: SetupParams,
   point: number
-): Omit<Setup, 'side'>[] {
+): { done: Omit<Setup, 'side'>[]; pending: Omit<PendingSetup, 'side'>[] } {
   const n = bars.length
   const swing = Math.max(1, Math.round(params.swing))
   const maxBars = Math.max(8, Math.round(params.maxBars))
@@ -119,6 +136,7 @@ function detectBuy(
   const lows = swingLows(bars, swing)
   const highs = swingHighs(bars, swing)
   const out: Omit<Setup, 'side'>[] = []
+  const pending: Omit<PendingSetup, 'side'>[] = []
   const seenEntry = new Set<number>()
 
   for (let li = 0; li < lows.length; li++) {
@@ -218,6 +236,24 @@ function detectBuy(
       }
     }
 
+    // Still forming on the newest bars: the window reaches the last bar
+    if (
+      !failed &&
+      R !== null &&
+      steps.length >= 1 &&
+      steps.length < 8 &&
+      start + maxBars - 1 >= n - 1
+    ) {
+      pending.push({
+        refIdx: ref.idx,
+        steps: [...steps],
+        level: S,
+        wick: W,
+        target: R,
+        beyond: S2,
+        barsLeft: start + maxBars - 1 - (n - 1),
+      })
+    }
     if (failed || steps.length < 8 || R === null) continue
     const entryIdx = steps[7]
     if (seenEntry.has(entryIdx)) continue
@@ -259,7 +295,7 @@ function detectBuy(
       points: (exitPrice - entry) / point,
     })
   }
-  return out
+  return { done: out, pending }
 }
 
 const flip = (b: OhlcBar): OhlcBar => ({
@@ -276,10 +312,10 @@ export function detectSetups(
   params: SetupParams = DEFAULT_SETUP_PARAMS
 ): Setup[] {
   if (bars.length < 10 || !(point > 0)) return []
-  const buys = detectBuy(bars, params, point).map(
+  const buys = detectBuy(bars, params, point).done.map(
     (s): Setup => ({ ...s, side: 'buy' })
   )
-  const sells = detectBuy(bars.map(flip), params, point).map(
+  const sells = detectBuy(bars.map(flip), params, point).done.map(
     (s): Setup => ({
       ...s,
       side: 'sell',
@@ -293,6 +329,37 @@ export function detectSetups(
     })
   )
   return [...buys, ...sells].sort((x, y) => x.steps[7] - y.steps[7])
+}
+
+/**
+ * Setups still forming at the newest bar, most advanced first (more steps,
+ * then the newest step). Sell ones come from the bars turned upside down.
+ */
+export function detectPendingSetups(
+  bars: OhlcBar[],
+  point: number,
+  params: SetupParams = DEFAULT_SETUP_PARAMS
+): PendingSetup[] {
+  if (bars.length < 10 || !(point > 0)) return []
+  const buys = detectBuy(bars, params, point).pending.map(
+    (s): PendingSetup => ({ ...s, side: 'buy' })
+  )
+  const sells = detectBuy(bars.map(flip), params, point).pending.map(
+    (s): PendingSetup => ({
+      ...s,
+      side: 'sell',
+      level: -s.level,
+      wick: -s.wick,
+      target: -s.target,
+      beyond: s.beyond === null ? null : -s.beyond,
+    })
+  )
+  return [...buys, ...sells].sort(
+    (x, y) =>
+      y.steps.length - x.steps.length ||
+      y.steps[y.steps.length - 1] - x.steps[x.steps.length - 1] ||
+      y.refIdx - x.refIdx
+  )
 }
 
 export type SetupStats = {

@@ -1,83 +1,67 @@
 import { cn } from '@/lib/utils'
 import { LINE_LABELS, type LineKey, type RuleStep } from '../lib/rules'
-import {
-  candlesFor,
-  LEVELS,
-  PRICE_MAX,
-  PRICE_MIN,
-  priceFor,
-  REF,
-  type Side,
-} from '../lib/scenario'
+import { candlesFor, priceFor, type Scenario, type Side } from '../lib/scenario'
 
 const BAR = 22
 const PAD_L = 10
 const PAD_T = 14
 const PLOT_H = 210
-const LABEL_W = 122
-const N_BARS = 15
-const PLOT_W = PAD_L + N_BARS * BAR
-const WIDTH = PLOT_W + LABEL_W
+const LABEL_W = 132
 const HEIGHT = PAD_T * 2 + PLOT_H
 
 const LINE_STYLE: Record<
   LineKey,
-  { stroke: string; text: string; dash?: string; from: number }
+  { stroke: string; text: string; dash?: string }
 > = {
   S: {
     stroke: 'stroke-cyan-500',
     text: 'fill-cyan-600 dark:fill-cyan-400',
-    from: REF,
+  },
+  T: {
+    stroke: 'stroke-cyan-500',
+    text: 'fill-cyan-600 dark:fill-cyan-400',
+  },
+  B: {
+    stroke: 'stroke-violet-500',
+    text: 'fill-violet-600 dark:fill-violet-400',
   },
   W: {
     stroke: 'stroke-pink-500',
     text: 'fill-pink-600 dark:fill-pink-400',
     dash: '4 3',
-    from: REF,
   },
   R: {
     stroke: 'stroke-orange-500',
     text: 'fill-orange-600 dark:fill-orange-400',
-    from: REF,
   },
   S2: {
     stroke: 'stroke-red-500',
     text: 'fill-red-600 dark:fill-red-400',
-    from: 0,
   },
   entry: {
     stroke: 'stroke-yellow-500',
     text: 'fill-yellow-600 dark:fill-yellow-400',
-    from: 14,
   },
   slStep8: {
     stroke: 'stroke-red-500',
     text: 'fill-red-600 dark:fill-red-400',
     dash: '3 3',
-    from: 12,
   },
   slWick: {
     stroke: 'stroke-red-500',
     text: 'fill-red-600 dark:fill-red-400',
     dash: '3 3',
-    from: 12,
   },
   slLow: {
     stroke: 'stroke-red-500',
     text: 'fill-red-600 dark:fill-red-400',
     dash: '3 3',
-    from: 12,
   },
   tp: {
     stroke: 'stroke-emerald-500',
     text: 'fill-emerald-600 dark:fill-emerald-400',
     dash: '3 3',
-    from: 12,
   },
-}
-
-function y(p: number): number {
-  return PAD_T + ((PRICE_MAX - p) / (PRICE_MAX - PRICE_MIN)) * PLOT_H
 }
 
 function cx(i: number): number {
@@ -100,17 +84,24 @@ function spreadLabels(ys: number[]): number[] {
 export function RuleDiagram({
   step,
   side,
+  scenario: sc,
   className,
 }: {
   step: RuleStep
   side: Side
+  scenario: Scenario
   className?: string
 }) {
-  const candles = candlesFor(side).slice(0, step.upto + 1)
-  const lineYs = step.lines.map((k) => y(priceFor(side, LEVELS[k])))
+  const REF = sc.ref
+  const PLOT_W = PAD_L + sc.candles.length * BAR
+  const WIDTH = PLOT_W + LABEL_W
+  const y = (p: number) =>
+    PAD_T + ((sc.priceMax - p) / (sc.priceMax - sc.priceMin)) * PLOT_H
+  const candles = candlesFor(sc, side).slice(0, step.upto + 1)
+  const lineYs = step.lines.map((k) => y(priceFor(sc, side, sc.levels[k] ?? 0)))
   const labelYs = spreadLabels(lineYs)
-  const lowL = y(priceFor(side, LEVELS.L))
-  const lineS2 = y(priceFor(side, LEVELS.S2))
+  const lowL = y(priceFor(sc, side, sc.levels.L))
+  const lineS2 = y(priceFor(sc, side, sc.levels.S2))
 
   return (
     <svg
@@ -146,7 +137,7 @@ export function RuleDiagram({
         return (
           <g key={k}>
             <line
-              x1={cx(st.from) - BAR / 2}
+              x1={cx(sc.lineFrom[k] ?? REF) - BAR / 2}
               x2={PLOT_W + 4}
               y1={ly}
               y2={ly}

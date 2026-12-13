@@ -1,50 +1,104 @@
 import { describe, expect, it } from 'vitest'
-import { RULE_STEPS } from './rules'
-import { CANDLES, drawnAtr, flipCandle, LEVELS, REF } from './scenario'
+import { GREEN_STEPS, RED_STEPS } from './rules'
+import { drawnAtr, flipCandle, GREEN, RED } from './scenario'
 
-/** The drawing has to obey the rules it explains. */
-describe('drawn Buy scenario', () => {
-  const c = CANDLES
-  const { S, W, R, S2, L } = LEVELS
+const body = (b: { open: number; close: number }) => Math.abs(b.close - b.open)
+
+/** The drawings have to obey the rules they explain. */
+describe('example 1: red reference, down leg first', () => {
+  const c = RED.candles
+  const { T, B, W, R, S2, L } = RED.levels as Required<typeof RED.levels>
+  const at = (n: number) => RED_STEPS.find((s) => s.num === n)!.upto
+
+  it('reference is the red candle with the longest body', () => {
+    const ref = c[RED.ref]
+    expect(ref.close).toBeLessThan(ref.open)
+    expect(body(ref)).toBeGreaterThanOrEqual(drawnAtr(c, RED.ref))
+    const last20 = c.slice(Math.max(0, RED.ref - 19), RED.ref + 1)
+    expect(Math.max(...last20.map(body))).toBe(body(ref))
+    expect([ref.open, ref.close, ref.low]).toEqual([T, B, W])
+    // the bars before it walk down
+    expect(c[0].high).toBeGreaterThan(ref.high)
+  })
+
+  it('R is the open of an older big red candle above T', () => {
+    const older = c[RED.lineFrom.R!]
+    expect(older.close).toBeLessThan(older.open)
+    expect(body(older)).toBeGreaterThanOrEqual(drawnAtr(c, RED.lineFrom.R!))
+    expect(older.open).toBe(R)
+    expect(R).toBeGreaterThan(T)
+  })
+
+  it('walks the 8 rules on the bars the page highlights', () => {
+    expect(c[at(1)].close).toBeLessThan(B - 0.1 * drawnAtr(c, at(1)))
+    expect(c[at(1)].low).toBeGreaterThanOrEqual(W)
+    expect(c[at(2)].low).toBeLessThan(W)
+    expect(c[8].low).toBe(L)
+    expect(Math.min(...c.slice(RED.ref + 1).map((b) => b.low))).toBe(L)
+    expect(c[9].low).toBeGreaterThan(L)
+    expect(L).toBeGreaterThan(S2)
+    const b5 = c[at(5)]
+    expect(b5.close).toBeGreaterThan(b5.open)
+    expect(b5.close).toBeGreaterThan(c[at(5) - 1].high)
+    // nothing reaches T before step 6
+    for (let i = RED.ref + 1; i < at(6); i++) expect(c[i].high).toBeLessThan(T)
+    const b6 = c[at(6)]
+    expect(b6.high).toBeGreaterThanOrEqual(T)
+    expect(b6.close).toBeGreaterThan(T)
+    const b7 = c[at(7)]
+    expect(b7.high).toBeLessThan(R - 0.1 * drawnAtr(c, at(7)))
+    expect(b7.close).toBeGreaterThan(T)
+    const b8 = c[at(8)]
+    expect(b8.low).toBeLessThanOrEqual(T + 0.5 * drawnAtr(c, at(8)))
+    expect(b8.close).toBeGreaterThan(T)
+    expect(b8.close).toBe(RED.levels.entry)
+    expect(RED.levels.slStep8!).toBeLessThan(b8.low)
+    expect(RED.levels.slWick!).toBeLessThan(W)
+    expect(RED.levels.slLow!).toBeLessThan(L)
+    expect(RED.levels.tp!).toBeLessThan(R)
+    expect(RED.levels.tp!).toBeGreaterThan(b8.close)
+  })
+
+  it('stays inside the drawn price range', () => {
+    for (const b of c) {
+      expect(b.low).toBeGreaterThanOrEqual(RED.priceMin)
+      expect(b.high).toBeLessThanOrEqual(RED.priceMax)
+    }
+  })
+
+  it('flips into a Sell picture with a big green reference', () => {
+    const f = flipCandle(RED, c[RED.ref])
+    expect(f.close).toBeGreaterThan(f.open)
+    expect(f.high).toBeGreaterThan(f.low)
+  })
+})
+
+describe('example 2: the first green drawing', () => {
+  const c = GREEN.candles
+  const { S, W, R, S2, L } = GREEN.levels as Required<typeof GREEN.levels>
+  const at = (n: number) => GREEN_STEPS.find((s) => s.num === n)!.upto
 
   it('reference is a big green candle and sets S, W, R', () => {
-    const ref = c[REF]
+    const ref = c[GREEN.ref]
     expect(ref.close).toBeGreaterThan(ref.open)
-    expect(ref.close - ref.open).toBeGreaterThanOrEqual(drawnAtr(REF))
+    expect(ref.close - ref.open).toBeGreaterThanOrEqual(drawnAtr(c, GREEN.ref))
     expect([ref.open, ref.low, ref.close]).toEqual([S, W, R])
     expect(c[0].open).toBe(S2)
   })
 
   it('walks the 8 rules on the bars the page highlights', () => {
-    const at = (n: number) => RULE_STEPS.find((s) => s.num === n)!.upto
-    // no close under S before step 1
-    for (let i = REF + 1; i < at(1); i++) expect(c[i].close).toBeGreaterThan(S)
-    expect(c[at(1)].close).toBeLessThan(S - 0.1 * drawnAtr(at(1)))
+    for (let i = GREEN.ref + 1; i < at(1); i++)
+      expect(c[i].close).toBeGreaterThan(S)
+    expect(c[at(1)].close).toBeLessThan(S - 0.1 * drawnAtr(c, at(1)))
     expect(c[at(2)].low).toBeLessThan(W)
     expect(c[9].low).toBe(L)
-    expect(Math.min(...c.slice(REF + 1).map((b) => b.low))).toBe(L)
     expect(c[10].low).toBeGreaterThan(L)
     expect(L).toBeGreaterThan(S2)
-    const b5 = c[at(5)]
-    expect(b5.close).toBeGreaterThan(b5.open)
-    expect(b5.close).toBeGreaterThan(c[at(5) - 1].high)
     const b6 = c[at(6)]
     expect(b6.high).toBeGreaterThanOrEqual(S)
     expect(b6.close).toBeGreaterThan(S)
-    const b7 = c[at(7)]
-    expect(b7.high).toBeLessThan(R)
-    expect(b7.close).toBeGreaterThan(S)
     const b8 = c[at(8)]
-    expect(b8.low).toBeLessThanOrEqual(S + 0.5 * drawnAtr(at(8)))
-    expect(b8.close).toBeGreaterThan(S)
-    expect(b8.close).toBe(LEVELS.entry)
-    expect(LEVELS.slStep8).toBeLessThan(b8.low)
-    expect(LEVELS.tp).toBeLessThan(R)
-  })
-
-  it('flips into a Sell picture', () => {
-    const f = flipCandle(c[REF])
-    expect(f.close).toBeLessThan(f.open)
-    expect(f.high).toBeGreaterThan(f.low)
+    expect(b8.close).toBe(GREEN.levels.entry)
+    expect(GREEN.levels.tp!).toBeLessThan(R)
   })
 })

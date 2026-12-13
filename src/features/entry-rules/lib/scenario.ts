@@ -6,7 +6,9 @@
  * Two examples (agreed with Army 2026-12-13):
  * - 'red' (default): a down leg first. The reference is the red candle with
  *   the longest body; its top (open) T is the important resistance that
- *   rule 6 pushes up into and closes above.
+ *   rule 6 pushes up into and closes above. The PA of rule 5 is a long
+ *   red + long green pair; the green open P is the new support that the
+ *   rule 7 pullback must not reach.
  * - 'green': the first drawing (2026-12-10), the last big green candle before
  *   the pullback; rule 6 hits its bottom (open) S.
  */
@@ -28,6 +30,7 @@ export type LineKey =
   | 'W'
   | 'R'
   | 'S2'
+  | 'P'
   | 'entry'
   | 'slStep8'
   | 'slWick'
@@ -65,14 +68,14 @@ export const RED: Scenario = {
     { open: 23, high: 23.3, low: 16.3, close: 17 }, // 5 reference: T = 23, B = 17, W = 16.3
     { open: 17, high: 17.5, low: 16.4, close: 16.6 }, // 6 step 1: closes under B
     { open: 16.6, high: 16.8, low: 15.2, close: 15.5 }, // 7 step 2: trades under W
-    { open: 15.5, high: 15.7, low: 13.8, close: 14.4 }, // 8 step 3: the Low L = 13.8
-    { open: 14.4, high: 14.9, low: 14, close: 14.7 }, // 9 higher low: L confirmed (step 4 holds)
-    { open: 14.7, high: 16.4, low: 14.5, close: 16.2 }, // 10 step 5: body past previous wick
-    { open: 16.2, high: 18.8, low: 16, close: 18.5 }, // 11
-    { open: 18.5, high: 21.2, low: 18.2, close: 20.9 }, // 12
-    { open: 20.9, high: 23.9, low: 20.6, close: 23.6 }, // 13 step 6: hits T and closes above
-    { open: 23.6, high: 25.4, low: 23.4, close: 24.6 }, // 14 step 7: lifts, R not reached
-    { open: 24.3, high: 24.9, low: 23.1, close: 24.6 }, // 15 step 8: dips to T, leaves a wick -> Buy
+    { open: 15.5, high: 15.7, low: 12.4, close: 12.6 }, // 8 step 3: long red, the Low L = 12.4
+    { open: 12.6, high: 16, low: 12.5, close: 15.8 }, // 9 step 5: long green engulfs it, P = its open
+    { open: 15.8, high: 18.6, low: 15.6, close: 18.3 }, // 10
+    { open: 18.3, high: 21, low: 18, close: 20.7 }, // 11
+    { open: 20.7, high: 23.8, low: 20.4, close: 23.5 }, // 12 step 6: hits T and closes above
+    { open: 23.5, high: 23.7, low: 19.6, close: 20 }, // 13 step 7: pulls back
+    { open: 20, high: 20.4, low: 18.6, close: 18.8 }, // 14 step 7: still above P
+    { open: 18.8, high: 21.6, low: 18, close: 21.3 }, // 15 step 8: closes back up -> Buy
   ],
   ref: 5,
   levels: {
@@ -86,11 +89,13 @@ export const RED: Scenario = {
     R: 27,
     /** อีกรับ: an older support below, off the picture */
     S2: 11,
-    L: 13.8,
-    entry: 24.6,
-    slStep8: 22.9,
+    L: 12.4,
+    /** แนวรับใหม่: open of the long green PA candle */
+    P: 12.6,
+    entry: 21.3,
+    slStep8: 17.8,
     slWick: 16.1,
-    slLow: 13.6,
+    slLow: 12.2,
     tp: 26.8,
   },
   lineFrom: {
@@ -99,11 +104,12 @@ export const RED: Scenario = {
     W: 5,
     R: 2,
     S2: 0,
+    P: 9,
     entry: 15,
-    slStep8: 13,
-    slWick: 13,
-    slLow: 13,
-    tp: 13,
+    slStep8: 12,
+    slWick: 12,
+    slLow: 12,
+    tp: 12,
   },
   priceMin: 10,
   priceMax: 29,

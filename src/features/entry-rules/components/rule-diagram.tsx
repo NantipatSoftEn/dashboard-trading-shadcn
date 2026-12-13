@@ -30,6 +30,10 @@ const LINE_STYLE: Record<
     text: 'fill-pink-600 dark:fill-pink-400',
     dash: '4 3',
   },
+  P: {
+    stroke: 'stroke-emerald-500',
+    text: 'fill-emerald-600 dark:fill-emerald-400',
+  },
   R: {
     stroke: 'stroke-orange-500',
     text: 'fill-orange-600 dark:fill-orange-400',

@@ -26,6 +26,7 @@ import {
   WEEKDAY_SHORT,
 } from '../lib/candles'
 import { type PhaseResult } from '../lib/phases'
+import { type PathPoint } from '../lib/projection'
 import { SD_BANDS, type SdBand, type SdPoint } from '../lib/sd-bands'
 import { type VwapBand, type VwapPoint } from '../lib/vwap'
 import { DayLabelPrimitive } from './day-label-primitive'
@@ -53,6 +54,16 @@ const SD_LINE_KEYS: SdLineKey[] = [
 ]
 
 export type ChartMarker = SeriesMarker<Time>
+
+/** Faded ghost paths ahead of the last bar (see lib/projection.ts) */
+export type ChartProjection = {
+  up: PathPoint[]
+  down: PathPoint[]
+  upAlpha: number
+  downAlpha: number
+  upTitle: string
+  downTitle: string
+}
 
 /** Horizontal price line with a label on the price scale */
 export type ChartPriceLine = {
@@ -89,6 +100,8 @@ type CandleChartProps = {
   onVisibleRange: (range: [number, number]) => void
   /** D1 only: weekday letter under each bar while zoomed in */
   dayLabels?: boolean
+  /** Ghost paths ahead of the last bar (null = hidden) */
+  projection?: ChartProjection | null
   /** Size of the chart box (it fills it) */
   className?: string
 }
@@ -113,6 +126,7 @@ export function CandleChart({
   onSelect,
   onVisibleRange,
   dayLabels = false,
+  projection = null,
   className,
 }: CandleChartProps) {
   const { resolvedTheme } = useTheme()
@@ -126,6 +140,10 @@ export function CandleChart({
   const roundRef = useRef<RoundPrimitive | null>(null)
   const dayRef = useRef<DayLabelPrimitive | null>(null)
   const sdRef = useRef<Map<SdLineKey, ISeriesApi<'Line'>> | null>(null)
+  const ghostRef = useRef<{
+    up: ISeriesApi<'Line'>
+    down: ISeriesApi<'Line'>
+  } | null>(null)
   const shownKey = useRef<string | null>(null)
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
   useEffect(() => {
@@ -182,6 +200,17 @@ export function CandleChart({
       })
     )
 
+    const ghost = () =>
+      chart.addSeries(LineSeries, {
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        crosshairMarkerVisible: false,
+        visible: false,
+      })
+    ghostRef.current = { up: ghost(), down: ghost() }
+
     chart.subscribeClick((p) => {
       if (p.logical === undefined || p.logical === null) return
       const i = Math.round(p.logical)
@@ -204,6 +233,7 @@ export function CandleChart({
       roundRef.current = null
       dayRef.current = null
       sdRef.current = null
+      ghostRef.current = null
     }
   }, [])
 
@@ -237,6 +267,8 @@ export function CandleChart({
     seriesRef.current?.applyOptions({ priceFormat })
     for (const line of sdRef.current?.values() ?? [])
       line.applyOptions({ priceFormat })
+    ghostRef.current?.up.applyOptions({ priceFormat })
+    ghostRef.current?.down.applyOptions({ priceFormat })
   }, [tf, digits, point])
 
   // Data; zoom to the latest bars when the symbol or timeframe changes
@@ -255,12 +287,43 @@ export function CandleChart({
     )
     if (shownKey.current !== viewKey && rows.length) {
       shownKey.current = viewKey
+      // leave room for the ghost path when it is on
+      const ahead = projection
+        ? Math.min(40, Math.max(projection.up.length, projection.down.length))
+        : 0
       chart.timeScale().setVisibleLogicalRange({
         from: rows.length - INITIAL_BARS,
-        to: rows.length + 5,
+        to: rows.length + 5 + ahead,
       })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoom only on data change
   }, [rows, viewKey])
+
+  // Ghost paths: faded green (up) and red (down); weaker odds = fainter line
+  useEffect(() => {
+    const g = ghostRef.current
+    if (!g) return
+    for (const side of ['up', 'down'] as const) {
+      const line = g[side]
+      if (!projection) {
+        line.applyOptions({ visible: false })
+        line.setData([])
+        continue
+      }
+      const alpha = side === 'up' ? projection.upAlpha : projection.downAlpha
+      line.applyOptions({
+        visible: true,
+        color: rgba(side === 'up' ? UP : DOWN, alpha),
+        title: side === 'up' ? projection.upTitle : projection.downTitle,
+      })
+      line.setData(
+        projection[side].map((p) => ({
+          time: p.time as UTCTimestamp,
+          value: p.value,
+        }))
+      )
+    }
+  }, [projection])
 
   useEffect(() => {
     phasesRef.current?.setData(phases)

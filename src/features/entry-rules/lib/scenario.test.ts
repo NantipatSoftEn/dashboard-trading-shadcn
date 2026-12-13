@@ -53,21 +53,25 @@ describe('example 1: red reference, down leg first', () => {
     expect(b6.high).toBeGreaterThanOrEqual(T)
     expect(b6.close).toBeGreaterThan(T)
     // step 7: pulls back without reaching P, and R is not touched
-    for (let i = at(6) + 1; i <= at(8); i++) {
+    for (let i = at(6) + 1; i <= at(8) - 1; i++) {
       expect(c[i].low).toBeGreaterThan(P + 0.1 * atr(i))
       expect(c[i].high).toBeLessThan(R)
     }
     expect(c[at(7)].close).toBeLessThan(c[at(6)].close)
-    // step 8: green close above the previous high -> Buy
-    const b8 = c[at(8)]
+    // step 8: green close above the previous high -> Buy Limit at its low
+    const b8 = c[at(8) - 1]
     expect(b8.close).toBeGreaterThan(b8.open)
-    expect(b8.close).toBeGreaterThan(c[at(8) - 1].high)
-    expect(b8.close).toBe(RED.levels.entry)
-    expect(RED.levels.slStep8!).toBeLessThan(b8.low)
-    expect(RED.levels.slWick!).toBeLessThan(W)
-    expect(RED.levels.slLow!).toBeLessThan(L)
-    expect(RED.levels.tp!).toBeLessThan(R)
-    expect(RED.levels.tp!).toBeGreaterThan(b8.close)
+    expect(b8.close).toBeGreaterThan(c[at(8) - 2].high)
+    expect(b8.low).toBe(RED.levels.limit)
+    // the next bar comes back and fills it, above P
+    const fill = c[at(8)]
+    expect(fill.low).toBeLessThanOrEqual(RED.levels.limit!)
+    expect(fill.low).toBeGreaterThan(P)
+    expect(RED.levels.altW!).toBe(W)
+    expect(RED.levels.altL!).toBe(L)
+    expect(RED.levels.slP!).toBe(P)
+    expect(RED.levels.tpR!).toBe(R)
+    expect(R).toBeGreaterThan(RED.levels.limit!)
   })
 
   it('stays inside the drawn price range', () => {

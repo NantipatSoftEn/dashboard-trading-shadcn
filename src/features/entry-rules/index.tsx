@@ -125,11 +125,18 @@ export function EntryRules() {
               step={step}
               side={side}
               scenario={scenario}
+              showProgram={ex === 'red'}
             />
           ))}
         </div>
 
-        <ProgramDiffs steps={steps} />
+        {ex === 'red' ? (
+          <ProgramDiffs steps={steps} />
+        ) : (
+          <p className='text-sm text-muted-foreground'>
+            สัญญาณกฎ 8 ข้อในกราฟทองคำใช้ตัวอย่าง 1 ไม่ได้ใช้ตัวอย่างนี้
+          </p>
+        )}
       </Main>
     </>
   )
@@ -139,10 +146,12 @@ function RuleCard({
   step,
   side,
   scenario,
+  showProgram,
 }: {
   step: RuleStep
   side: Side
   scenario: Scenario
+  showProgram: boolean
 }) {
   return (
     <Card id={`rule-${step.num}`} className='gap-3'>
@@ -164,7 +173,7 @@ function RuleCard({
           <RuleDiagram step={step} side={side} scenario={scenario} />
         </div>
         <p className='text-sm leading-relaxed'>{step.meaning[side]}</p>
-        {step.programToday && (
+        {showProgram && step.programToday && (
           <p className='text-xs text-muted-foreground'>
             <Badge variant='outline' className='me-1.5'>
               โปรแกรมตอนนี้ยังทำต่าง

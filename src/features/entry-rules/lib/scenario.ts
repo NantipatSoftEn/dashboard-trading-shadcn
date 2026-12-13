@@ -32,6 +32,11 @@ export type LineKey =
   | 'S2'
   | 'P'
   | 'entry'
+  | 'limit'
+  | 'slP'
+  | 'tpR'
+  | 'altW'
+  | 'altL'
   | 'slStep8'
   | 'slWick'
   | 'slLow'
@@ -75,7 +80,8 @@ export const RED: Scenario = {
     { open: 20.7, high: 23.8, low: 20.4, close: 23.5 }, // 12 step 6: hits T and closes above
     { open: 23.5, high: 23.7, low: 19.6, close: 20 }, // 13 step 7: pulls back
     { open: 20, high: 20.4, low: 18.6, close: 18.8 }, // 14 step 7: still above P
-    { open: 18.8, high: 21.6, low: 18, close: 21.3 }, // 15 step 8: closes back up -> Buy
+    { open: 18.8, high: 21.6, low: 18, close: 21.3 }, // 15 step 8: closes back up -> Buy Limit at its low
+    { open: 21.3, high: 21.8, low: 17.9, close: 21 }, // 16 comes back down and fills the limit
   ],
   ref: 5,
   levels: {
@@ -92,11 +98,12 @@ export const RED: Scenario = {
     L: 12.4,
     /** แนวรับใหม่: open of the long green PA candle */
     P: 12.6,
-    entry: 21.3,
-    slStep8: 17.8,
-    slWick: 16.1,
-    slLow: 12.2,
-    tp: 26.8,
+    /** Buy Limit at the low of the step-8 bar; SL = P, TP = R, no buffer */
+    limit: 18,
+    slP: 12.6,
+    tpR: 27,
+    altW: 16.3,
+    altL: 12.4,
   },
   lineFrom: {
     T: 5,
@@ -105,11 +112,11 @@ export const RED: Scenario = {
     R: 2,
     S2: 0,
     P: 9,
-    entry: 15,
-    slStep8: 12,
-    slWick: 12,
-    slLow: 12,
-    tp: 12,
+    limit: 15,
+    slP: 9,
+    tpR: 2,
+    altW: 13,
+    altL: 13,
   },
   priceMin: 10,
   priceMax: 29,

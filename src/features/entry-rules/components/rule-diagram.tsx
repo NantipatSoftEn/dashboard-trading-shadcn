@@ -42,6 +42,28 @@ const LINE_STYLE: Record<
     stroke: 'stroke-red-500',
     text: 'fill-red-600 dark:fill-red-400',
   },
+  slP: {
+    stroke: 'stroke-red-500',
+    text: 'fill-red-600 dark:fill-red-400',
+  },
+  tpR: {
+    stroke: 'stroke-emerald-500',
+    text: 'fill-emerald-600 dark:fill-emerald-400',
+  },
+  altW: {
+    stroke: 'stroke-red-400',
+    text: 'fill-red-500/80',
+    dash: '3 3',
+  },
+  altL: {
+    stroke: 'stroke-red-400',
+    text: 'fill-red-500/80',
+    dash: '3 3',
+  },
+  limit: {
+    stroke: 'stroke-yellow-500',
+    text: 'fill-yellow-600 dark:fill-yellow-400',
+  },
   entry: {
     stroke: 'stroke-yellow-500',
     text: 'fill-yellow-600 dark:fill-yellow-400',

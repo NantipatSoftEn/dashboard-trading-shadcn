@@ -17,14 +17,17 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { timeAgo } from '@/features/accounts/lib/account'
 import { DayCandlesCard } from '@/features/gold-chart/components/day-candles-card'
 import { H4DayCard } from '@/features/gold-chart/components/h4-day-card'
+import { PaCard } from '@/features/gold-chart/components/pa-card'
 import { PhaseChip } from '@/features/gold-chart/components/phase-chip'
 import { RunHistory } from '@/features/gold-chart/components/run-history'
 import { RunStatsCard } from '@/features/gold-chart/components/run-stats-card'
 import { WeekdayCard } from '@/features/gold-chart/components/weekday-card'
+import { usePaSettings } from '@/features/gold-chart/data/pa-settings'
 import { loadPhaseSettings } from '@/features/gold-chart/data/phase-settings'
 import { useCandles, usePriceSource } from '@/features/gold-chart/data/queries'
 import { useRunStatsSettings } from '@/features/gold-chart/data/run-settings'
 import { type Candle, type Timeframe } from '@/features/gold-chart/lib/candles'
+import { paStats } from '@/features/gold-chart/lib/pa-reversals'
 import {
   detectPhases,
   knownPhases,
@@ -231,6 +234,15 @@ export function GoldStats() {
   const d1 = useCandles(symbol, 'D1', version)
   // H4 is needed for its current phase on every tab
   const h4 = useCandles(symbol, 'H4', version)
+  const [paSettings, setPaSettings] = usePaSettings()
+  const paTf = paSettings.tf
+  // H1 only loads for the PA tab
+  const h1 = useCandles(
+    tab === 'pa' && paTf === 'H1' ? symbol : null,
+    'H1',
+    version
+  )
+  const paCandles = paTf === 'H1' ? h1 : paTf === 'H4' ? h4 : d1
   const digits = source.data?.digits ?? 2
   const point = source.data?.point ?? Math.pow(10, -digits)
 
@@ -249,8 +261,14 @@ export function GoldStats() {
 
   const d1Phases = usePhases(d1.data, phaseSettings.mode)
   const h4Phases = usePhases(h4.data, phaseSettings.mode)
-  const tabData = tab === 'h4' ? h4.data : d1.data
-  const tabPhases = tab === 'h4' ? h4Phases : d1Phases
+  const h1Phases = usePhases(
+    tab === 'pa' && paTf === 'H1' ? h1.data : undefined,
+    phaseSettings.mode
+  )
+  const tabTf: Timeframe = tab === 'h4' ? 'H4' : tab === 'pa' ? paTf : 'D1'
+  const tabData = tabTf === 'H1' ? h1.data : tabTf === 'H4' ? h4.data : d1.data
+  const tabPhases =
+    tabTf === 'H1' ? h1Phases : tabTf === 'H4' ? h4Phases : d1Phases
   const lastServer = tabData?.length
     ? tabData[tabData.length - 1].server
     : undefined
@@ -275,6 +293,20 @@ export function GoldStats() {
   )
   const span = useMemo(() => spanOf(tabData, bounds), [tabData, bounds])
   const phaseFiltered = phaseSettings.filter !== 'all'
+  const pa = useMemo(
+    () =>
+      tab === 'pa' && paCandles.data?.length
+        ? paStats(
+            paCandles.data,
+            point,
+            paSettings,
+            scope.from,
+            scope.to,
+            scope.keep
+          )
+        : null,
+    [tab, paCandles.data, point, paSettings, scope]
+  )
 
   const openChart = (
     tf: Timeframe,
@@ -342,11 +374,12 @@ export function GoldStats() {
             })
           }
         >
-          <TabsList>
+          <TabsList className='max-w-full justify-start overflow-x-auto'>
             <TabsTrigger value='runs'>วิ่งแล้วกลับตัว</TabsTrigger>
             <TabsTrigger value='weekdays'>วันในสัปดาห์</TabsTrigger>
             <TabsTrigger value='h4'>แท่ง H4 ในวัน</TabsTrigger>
             <TabsTrigger value='days'>แท่งตามวัน</TabsTrigger>
+            <TabsTrigger value='pa'>PA กลับตัว</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -358,10 +391,20 @@ export function GoldStats() {
           onPhaseFilter={(filter) => updatePhase({ filter })}
           phaseMode={phaseSettings.mode}
           onPhaseMode={(mode) => updatePhase({ mode })}
-          phaseTf={tab === 'h4' ? 'H4' : 'D1'}
+          phaseTf={tabTf}
         />
 
-        {tab === 'weekdays' ? (
+        {tab === 'pa' ? (
+          <PaCard
+            settings={paSettings}
+            onSettings={setPaSettings}
+            stats={pa}
+            candles={paCandles.data ?? []}
+            loading={paCandles.isLoading || (!paCandles.data && !!symbol)}
+            onPick={(i) => openChart(paTf, paCandles.data, i)}
+            phaseOf={phaseOf}
+          />
+        ) : tab === 'weekdays' ? (
           <WeekdayCard
             candles={d1.data ?? []}
             point={point}

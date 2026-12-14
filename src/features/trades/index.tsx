@@ -52,9 +52,7 @@ export function Trades() {
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
         <div className='flex flex-wrap items-end justify-between gap-2'>
           <div>
-            <h2 className='text-2xl font-bold tracking-tight'>
-              ประวัติการเทรด
-            </h2>
+            <h2 className='text-2xl font-bold tracking-tight'>ประวัติการเทรด</h2>
             <AccountLine account={account} />
           </div>
           <Button
@@ -75,17 +73,15 @@ export function Trades() {
         </div>
 
         {error ? (
-          <Notice title='โหลดข้อมูลไม่สำเร็จ'>
-            {describeTradingError(error)}
-          </Notice>
+          <Notice title='โหลดข้อมูลไม่สำเร็จ'>{describeTradingError(error)}</Notice>
         ) : loading ? (
           <div className='flex flex-1 items-center justify-center py-16 text-muted-foreground'>
             <Loader2 className='me-2 size-4 animate-spin' /> กำลังโหลด...
           </div>
         ) : viewer.data === false ? (
           <Notice title='บัญชีนี้ยังไม่มีสิทธิ์ดูข้อมูลเทรด'>
-            ต้องเพิ่ม user id ของบัญชีนี้ลงตาราง trading.viewers ใน Supabase
-            ก่อน (ดู mt5-sync/README.md)
+            ต้องเพิ่ม user id ของบัญชีนี้ลงตาราง trading.viewers ใน Supabase ก่อน (ดู
+            mt5-sync/README.md)
           </Notice>
         ) : !account ? (
           <Notice title='ยังไม่มีบัญชี MT5'>
@@ -134,12 +130,13 @@ function AccountTrades({
         <TabsTrigger value='calendar'>ปฏิทิน</TabsTrigger>
         <TabsTrigger value='advanced'>Advanced Statistics</TabsTrigger>
         <TabsTrigger value='sessions'>Sessions</TabsTrigger>
+        <TabsTrigger value='weekdays'>รายวัน</TabsTrigger>
       </TabsList>
     </Tabs>
   )
 
   // key: start fresh (filters, open day) when switching accounts
-  if (view === 'advanced' || view === 'sessions') {
+  if (view === 'advanced' || view === 'sessions' || view === 'weekdays') {
     return (
       <AnalyticsView
         key={account.login}

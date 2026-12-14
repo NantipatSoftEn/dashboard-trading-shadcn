@@ -63,7 +63,9 @@ export function WeekdaysTable({ stats, currency }: WeekdaysTableProps) {
                 <TableHead className='text-end'>Net Profit{cur}</TableHead>
                 <TableHead className='text-end'>กำไรรวม{cur}</TableHead>
                 <TableHead className='text-end'>ขาดทุนรวม{cur}</TableHead>
-                <TableHead className='pe-4 text-end'>เฉลี่ยต่อไม้{cur}</TableHead>
+                <TableHead className='pe-4 text-end'>
+                  เฉลี่ยต่อไม้{cur}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -131,9 +133,11 @@ export function WeekdaysTable({ stats, currency }: WeekdaysTableProps) {
       </Card>
       <p className='text-xs text-muted-foreground'>
         ไม้หนึ่งนับเข้าวันที่เปิดไม้ตามเวลาไทย ไม้ที่เปิดเสาร์ 00:00–04:59 น.
-        (ตลาดคืนวันศุกร์ของอเมริกา) นับเป็นวันศุกร์ ช่วงเวลาที่เลือกด้านบนกรองตามเวลาปิดไม้ กล่อง
-        Win rate ดีสุด นับเฉพาะวันที่มีอย่างน้อย {MIN_TRADES_FOR_WIN_RATE} ไม้
-        ถ้าเท่ากันให้วันที่กำไรสุทธิมากกว่า กำไรทั้งหมดหลังหักค่าคอม swap ค่าธรรมเนียม
+        (ตลาดคืนวันศุกร์ของอเมริกา) นับเป็นวันศุกร์
+        ช่วงเวลาที่เลือกด้านบนกรองตามเวลาปิดไม้ กล่อง Win rate ดีสุด
+        นับเฉพาะวันที่มีอย่างน้อย {MIN_TRADES_FOR_WIN_RATE} ไม้
+        ถ้าเท่ากันให้วันที่กำไรสุทธิมากกว่า กำไรทั้งหมดหลังหักค่าคอม swap
+        ค่าธรรมเนียม
       </p>
     </div>
   )

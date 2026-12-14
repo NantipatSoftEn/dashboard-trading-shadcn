@@ -3,9 +3,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Trades } from '@/features/trades'
 
 const tradesSearchSchema = z.object({
-  /** Tab: trade list (default), daily P&L calendar, advanced statistics or sessions */
+  /** Tab: trade list (default), daily P&L calendar, advanced statistics, sessions or weekdays */
   view: z
-    .enum(['calendar', 'advanced', 'sessions'])
+    .enum(['calendar', 'advanced', 'sessions', 'weekdays'])
     .optional()
     .catch(undefined),
   /** Range of the advanced statistics and sessions tabs; missing = all time */

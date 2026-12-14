@@ -24,15 +24,17 @@ import {
   rangeLabels,
 } from '../lib/range'
 import { computeSessionStats } from '../lib/sessions'
+import { computeWeekdayStats } from '../lib/weekdays'
 import { AdvancedStatsGrid } from './advanced-stats-grid'
 import { DrawdownChart } from './drawdown-chart'
 import { RangePicker } from './range-picker'
 import { SessionsTable } from './sessions-table'
+import { WeekdaysTable } from './weekdays-table'
 
 const route = getRouteApi('/_authenticated/trades/')
 
 type AnalyticsViewProps = {
-  kind: 'advanced' | 'sessions'
+  kind: 'advanced' | 'sessions' | 'weekdays'
   /** Trades of one account */
   positions: Position[]
   account: TradingAccount
@@ -115,6 +117,11 @@ export function AnalyticsView({
           account={account}
           range={range}
           days={days}
+        />
+      ) : kind === 'weekdays' ? (
+        <WeekdaysTable
+          stats={computeWeekdayStats(closed)}
+          currency={account.currency}
         />
       ) : (
         <SessionsTable

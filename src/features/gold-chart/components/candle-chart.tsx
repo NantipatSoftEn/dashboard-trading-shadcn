@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   CandlestickSeries,
   ColorType,
@@ -25,11 +25,18 @@ import {
   type Timeframe,
   WEEKDAY_SHORT,
 } from '../lib/candles'
+import { type Drawing, logicalOfTime } from '../lib/drawings'
 import { type PhaseResult } from '../lib/phases'
 import { type PathPoint } from '../lib/projection'
 import { SD_BANDS, type SdBand, type SdPoint } from '../lib/sd-bands'
 import { type VwapBand, type VwapPoint } from '../lib/vwap'
 import { DayLabelPrimitive } from './day-label-primitive'
+import {
+  attachDrawingInteraction,
+  type DrawingLayer,
+  type InteractionState,
+} from './drawing-interaction'
+import { DrawingPrimitive } from './drawing-primitive'
 import { PhasePrimitive } from './phase-primitive'
 import { RoundPrimitive } from './round-primitive'
 import { VwapPrimitive } from './vwap-primitive'
@@ -102,6 +109,8 @@ type CandleChartProps = {
   dayLabels?: boolean
   /** Ghost paths ahead of the last bar (null = hidden) */
   projection?: ChartProjection | null
+  /** Hand-drawn lines and the drawing tools (null = none) */
+  drawing?: DrawingLayer | null
   /** Size of the chart box (it fills it) */
   className?: string
 }
@@ -127,6 +136,7 @@ export function CandleChart({
   onVisibleRange,
   dayLabels = false,
   projection = null,
+  drawing = null,
   className,
 }: CandleChartProps) {
   const { resolvedTheme } = useTheme()
@@ -148,6 +158,43 @@ export function CandleChart({
   const callbacks = useRef({ onSelect, onVisibleRange, length: rows.length })
   useEffect(() => {
     callbacks.current = { onSelect, onVisibleRange, length: rows.length }
+  })
+
+  // Drawing: saved lines, plus the one being drawn or dragged
+  const drawRef = useRef<DrawingPrimitive | null>(null)
+  const interactionRef = useRef<ReturnType<
+    typeof attachDrawingInteraction
+  > | null>(null)
+  const previewRef = useRef<Drawing | null>(null)
+  const utcs = useMemo(() => rows.map((r) => r.utc), [rows])
+  const drawState = useRef<InteractionState>({
+    layer: drawing,
+    rows,
+    utcs,
+    tf,
+  })
+  const paintDrawings = useRef(() => {})
+  const paint = () => {
+    const prim = drawRef.current
+    if (!prim) return
+    const items = drawing?.items ?? []
+    const preview = previewRef.current
+    const list = preview
+      ? items.some((d) => d.id === preview.id)
+        ? items.map((d) => (d.id === preview.id ? preview : d))
+        : [...items, preview]
+      : items
+    prim.setData({
+      drawings: list,
+      selectedId: drawing?.selectedId ?? null,
+      dark,
+      digits,
+      toLogical: (t) => logicalOfTime(utcs, tf, t),
+    })
+  }
+  useEffect(() => {
+    drawState.current = { layer: drawing, rows, utcs, tf }
+    paintDrawings.current = paint
   })
 
   // Create the chart once
@@ -211,8 +258,27 @@ export function CandleChart({
       })
     ghostRef.current = { up: ghost(), down: ghost() }
 
+    const drawPrimitive = new DrawingPrimitive()
+    series.attachPrimitive(drawPrimitive)
+    drawRef.current = drawPrimitive
+    interactionRef.current = attachDrawingInteraction({
+      container: containerRef.current!,
+      chart,
+      series,
+      primitive: drawPrimitive,
+      getState: () => drawState.current,
+      setPreview: (d) => {
+        previewRef.current = d
+        paintDrawings.current()
+      },
+    })
+
     chart.subscribeClick((p) => {
       if (p.logical === undefined || p.logical === null) return
+      // a click that drew or moved a line does not pick a bar
+      const layer = drawState.current.layer
+      if (interactionRef.current?.busy()) return
+      if (layer && layer.tool !== 'cursor') return
       const i = Math.round(p.logical)
       if (i >= 0 && i < callbacks.current.length) callbacks.current.onSelect(i)
     })
@@ -224,6 +290,9 @@ export function CandleChart({
       if (to >= from) callbacks.current.onVisibleRange([from, to])
     })
     return () => {
+      interactionRef.current?.dispose()
+      interactionRef.current = null
+      drawRef.current = null
       chart.remove()
       chartRef.current = null
       seriesRef.current = null
@@ -425,6 +494,22 @@ export function CandleChart({
       })
     )
   }, [priceLines])
+
+  // Saved lines changed: the dragged copy has been saved, drop it
+  const items = drawing?.items
+  useEffect(() => {
+    previewRef.current = null
+    paintDrawings.current()
+  }, [items])
+  useEffect(() => {
+    paintDrawings.current()
+  }, [drawing?.selectedId, dark, digits, utcs, tf])
+  // Switching tool drops a half-drawn line
+  const tool = drawing?.tool ?? 'cursor'
+  useEffect(() => {
+    interactionRef.current?.cancelDraft()
+    if (containerRef.current) containerRef.current.style.cursor = ''
+  }, [tool])
 
   // The table asked to show a bar: centre it, keep the zoom
   useEffect(() => {

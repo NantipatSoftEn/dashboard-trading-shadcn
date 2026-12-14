@@ -46,9 +46,11 @@ import {
 } from './components/candle-chart'
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { DAY_LABEL_MAX_BARS } from './components/day-label-primitive'
+import { DrawingSelection, DrawingToolbar } from './components/drawing-toolbar'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
 import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
+import { useDrawingTools } from './components/use-drawing-tools'
 import { VWAP_COLOR } from './components/vwap-primitive'
 import {
   loadPhaseSettings,
@@ -432,6 +434,7 @@ export function GoldChart() {
   const source = usePriceSource()
   const { accounts, positions, account } = useSelectedAccount()
   const symbol = source.data?.resolved_symbol ?? source.data?.symbol ?? null
+  const drawingTools = useDrawingTools(symbol, tf)
   const candles = useCandles(symbol, tf, {
     syncedAt: source.data?.synced_at ?? null,
     resetAt: source.data?.candles_reset_at ?? null,
@@ -1568,6 +1571,7 @@ export function GoldChart() {
                 </Button>
               </div>
             </div>
+            {symbol && <DrawingToolbar tools={drawingTools} />}
             {candles.isLoading ? (
               <Skeleton
                 className={cn('w-full', full ? 'min-h-0 flex-1' : CHART_HEIGHT)}
@@ -1581,28 +1585,37 @@ export function GoldChart() {
                 </AlertDescription>
               </Alert>
             ) : (
-              <CandleChart
-                rows={rows}
-                tf={tf}
-                digits={digits}
-                point={point}
-                viewKey={`${symbol}-${tf}`}
-                markers={allMarkers}
-                priceLines={setupLines}
-                phases={phases}
-                showPhases={showPhases}
-                vwap={vwap}
-                sd={sd}
-                roundStep={roundSettings.show ? roundSettings.step : null}
-                onRoundStep={setRoundShown}
-                selectedIndex={selected}
-                scrollTo={scrollTo}
-                onSelect={onChartSelect}
-                onVisibleRange={onVisibleRange}
-                dayLabels={dayLabels}
-                projection={projectionPaths}
-                className={full ? 'min-h-0 flex-1' : CHART_HEIGHT}
-              />
+              <div
+                className={cn(
+                  'relative w-full',
+                  full ? 'min-h-0 flex-1' : CHART_HEIGHT
+                )}
+              >
+                <CandleChart
+                  rows={rows}
+                  tf={tf}
+                  digits={digits}
+                  point={point}
+                  viewKey={`${symbol}-${tf}`}
+                  markers={allMarkers}
+                  priceLines={setupLines}
+                  phases={phases}
+                  showPhases={showPhases}
+                  vwap={vwap}
+                  sd={sd}
+                  roundStep={roundSettings.show ? roundSettings.step : null}
+                  onRoundStep={setRoundShown}
+                  selectedIndex={selected}
+                  scrollTo={scrollTo}
+                  onSelect={onChartSelect}
+                  onVisibleRange={onVisibleRange}
+                  dayLabels={dayLabels}
+                  projection={projectionPaths}
+                  drawing={drawingTools.layer}
+                  className='h-full'
+                />
+                <DrawingSelection tools={drawingTools} />
+              </div>
             )}
             {showPhases && (
               <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>

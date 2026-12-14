@@ -113,14 +113,27 @@ export function CandleTable({
   const current = Math.min(page, pages - 1)
   const shown = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
   const selectedRef = useRef<HTMLTableRowElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
 
+  // Bring the selected row into view inside the table's own scroll box only.
+  // (scrollIntoView would also scroll the page, jumping away from the chart.)
   useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: 'nearest' })
+    const box = boxRef.current
+    const row = selectedRef.current
+    if (!box || !row) return
+    const head = box.querySelector('thead')?.offsetHeight ?? 0
+    const b = box.getBoundingClientRect()
+    const r = row.getBoundingClientRect()
+    if (r.top < b.top + head) box.scrollTop -= b.top + head - r.top
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
   }, [selectedIndex, current])
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='max-h-[640px] overflow-auto rounded-md border'>
+      <div
+        ref={boxRef}
+        className='max-h-[640px] overflow-auto rounded-md border'
+      >
         <Table>
           <TableHeader className='sticky top-0 z-10 bg-background'>
             <TableRow>

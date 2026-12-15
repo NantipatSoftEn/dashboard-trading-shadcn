@@ -188,8 +188,8 @@ export function PhaseForecastCard({
               <TooltipContent className='max-w-xs'>
                 ตัดแท่งเป็นช่วงเฟส (Price Delivery)
                 แล้วนับว่าในอดีตเฟสแบบเดียวกันจบแล้วต่อด้วยเฟสอะไรกี่ %
-                นับเฉพาะช่วงที่จบก่อนแท่งนั้น จึงไม่ใช้ข้อมูลอนาคต เป็นโอกาสจากประวัติ
-                ไม่ใช่สิ่งที่จะเกิดแน่นอน
+                นับเฉพาะช่วงที่จบก่อนแท่งนั้น จึงไม่ใช้ข้อมูลอนาคต
+                เป็นโอกาสจากประวัติ ไม่ใช่สิ่งที่จะเกิดแน่นอน
               </TooltipContent>
             </Tooltip>
           </div>
@@ -375,7 +375,9 @@ function ForecastDetail({
       <div className='flex flex-wrap items-center gap-2 text-sm'>
         <span className='font-medium'>{tf}</span>
         <span className='text-muted-foreground'>
-          {isPast ? `ณ แท่งที่เลือก ${brokerTime(time)} (เวลาโบรก)` : 'ณ แท่งล่าสุด'}
+          {isPast
+            ? `ณ แท่งที่เลือก ${brokerTime(time)} (เวลาโบรก)`
+            : 'ณ แท่งล่าสุด'}
         </span>
         <PhaseChip phase={keyBar(f.key)} />
         <span className='text-muted-foreground'>
@@ -431,8 +433,8 @@ function ForecastDetail({
         </div>
       )}
       <p className='text-xs text-muted-foreground'>
-        % จากเฟสแบบเดียวกัน {num(f.base.n)} ครั้งในอดีต ไม่ใช่สิ่งที่จะเกิดแน่นอน · จุด =
-        point (0.01)
+        % จากเฟสแบบเดียวกัน {num(f.base.n)} ครั้งในอดีต
+        ไม่ใช่สิ่งที่จะเกิดแน่นอน · จุด = point (0.01)
       </p>
     </div>
   )
@@ -459,8 +461,8 @@ function OddsBars({ odds }: { odds: Odds }) {
               {pct(o.pct)}
             </span>
             <span className='col-span-3 text-xs text-muted-foreground tabular-nums sm:col-span-1'>
-              {o.n} ครั้ง · ยาว ~{num(o.bars)} แท่ง · สุทธิ {signed(o.move)} จุด ·
-              กรอบ {num(o.range)} จุด
+              {o.n} ครั้ง · ยาว ~{num(o.bars)} แท่ง · สุทธิ {signed(o.move)} จุด
+              · กรอบ {num(o.range)} จุด
             </span>
           </div>
         )
@@ -480,7 +482,9 @@ function ReasonLine({
 }) {
   const top = odds.outcomes[0]
   if (!top)
-    return <li className='text-muted-foreground'>{label}: ยังไม่เคยเกิดในอดีต</li>
+    return (
+      <li className='text-muted-foreground'>{label}: ยังไม่เคยเกิดในอดีต</li>
+    )
   const before = base.outcomes.find((o) => o.key === top.key)?.pct ?? 0
   const diff = top.pct - before
   return (

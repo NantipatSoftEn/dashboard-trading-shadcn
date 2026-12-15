@@ -1050,12 +1050,12 @@ export function GoldChart() {
             <AlertDescription>
               <ol className='list-decimal ps-4'>
                 <li>
-                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง &quot;Max
-                  bars in chart&quot; เป็น Unlimited
+                  ใน MT5 ตัวที่ใช้ sync ไปที่ Tools → Options → Charts ตั้ง
+                  &quot;Max bars in chart&quot; เป็น Unlimited
                 </li>
                 <li>
-                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot; (ไม่เลือกก็ได้
-                  จะใช้บัญชีแรก)
+                  เลือกบัญชีที่จะใช้เป็นแหล่งราคาที่ปุ่ม &quot;แหล่งราคา&quot;
+                  (ไม่เลือกก็ได้ จะใช้บัญชีแรก)
                 </li>
                 <li>รัน run_sync.bat หนึ่งครั้ง (ครั้งแรกใช้เวลาหลายนาที)</li>
               </ol>
@@ -1118,9 +1118,12 @@ export function GoldChart() {
                     <PopoverContent align='end' className='w-80'>
                       <div className='flex flex-col gap-3'>
                         <div>
-                          <p className='text-sm font-medium'>ตั้งค่าการหา Phase</p>
+                          <p className='text-sm font-medium'>
+                            ตั้งค่าการหา Phase
+                          </p>
                           <p className='text-xs text-muted-foreground'>
-                            ATR(14) ของแต่ละ TF · แท่งล่าสุดอาจเปลี่ยนสีเมื่อมีแท่งใหม่
+                            ATR(14) ของแต่ละ TF ·
+                            แท่งล่าสุดอาจเปลี่ยนสีเมื่อมีแท่งใหม่
                           </p>
                         </div>
                         {PARAM_FIELDS.map((f) => (
@@ -1205,9 +1208,10 @@ export function GoldChart() {
                             ตั้งค่ากฎ 8 ข้อ Entry Buy/Sell
                           </p>
                           <p className='text-xs text-muted-foreground'>
-                            ATR(14) ของแต่ละ TF · ข้อ 8 วาง Buy Limit ที่ Low (Sell
-                            Limit ที่ High) ของแท่งข้อ 8 · SL = P แนวรับ/ต้านกลับตัว ·
-                            TP = R ต้านถัดไป · ไม่บวกลบ spread
+                            ATR(14) ของแต่ละ TF · ข้อ 8 วาง Buy Limit ที่ Low
+                            (Sell Limit ที่ High) ของแท่งข้อ 8 · SL = P
+                            แนวรับ/ต้านกลับตัว · TP = R ต้านถัดไป · ไม่บวกลบ
+                            spread
                           </p>
                           <Link
                             to='/entry-rules'
@@ -1321,8 +1325,8 @@ export function GoldChart() {
                           </div>
                           {vwapPeriod !== vwapSettings.period && (
                             <span className='text-xs text-muted-foreground'>
-                              {VWAP_PERIOD_LABEL[vwapSettings.period]} ใช้ไม่ได้บน{' '}
-                              {tf} (1 แท่งยาวเท่าช่วงนั้น)
+                              {VWAP_PERIOD_LABEL[vwapSettings.period]}{' '}
+                              ใช้ไม่ได้บน {tf} (1 แท่งยาวเท่าช่วงนั้น)
                             </span>
                           )}
                         </div>
@@ -1406,9 +1410,10 @@ export function GoldChart() {
                             ตั้งค่าเส้น Standard Deviation
                           </p>
                           <p className='text-xs text-muted-foreground'>
-                            ค่าเฉลี่ยราคาปิด N แท่ง ± k × SD ของราคาปิด N แท่งเดียวกัน ·
-                            ตามสถิติ ±1/±2/±3 SD ครอบคลุม 68.2/95.4/99.7% ·
-                            จุดสีส้มบนแท่ง = High/Low ทะลุ ±3 SD
+                            ค่าเฉลี่ยราคาปิด N แท่ง ± k × SD ของราคาปิด N
+                            แท่งเดียวกัน · ตามสถิติ ±1/±2/±3 SD ครอบคลุม
+                            68.2/95.4/99.7% · จุดสีส้มบนแท่ง = High/Low ทะลุ ±3
+                            SD
                           </p>
                         </div>
                         <div className='flex items-center justify-between gap-3'>
@@ -1729,7 +1734,9 @@ export function GoldChart() {
                       · เหลือ {pendingSetup.barsLeft} แท่งก่อนหมดเวลา
                     </span>
                     {pendingSetups.length > 1 && (
-                      <span>· มีอีก {pendingSetups.length - 1} ชุดที่กำลังก่อตัว</span>
+                      <span>
+                        · มีอีก {pendingSetups.length - 1} ชุดที่กำลังก่อตัว
+                      </span>
                     )}
                     {selectedSetup && (
                       <span>· กดแท่งล่าสุดเพื่อกลับมาดูชุดนี้บนกราฟ</span>
@@ -1780,7 +1787,9 @@ export function GoldChart() {
 
         <div className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2'>
-            <span className='w-20 text-sm text-muted-foreground'>ช่วงวันที่</span>
+            <span className='w-20 text-sm text-muted-foreground'>
+              ช่วงวันที่
+            </span>
             <Input
               type='date'
               aria-label='ตั้งแต่วันที่'
@@ -1905,7 +1914,9 @@ export function GoldChart() {
           </div>
           {showSd && (
             <div className='flex flex-wrap items-center gap-2'>
-              <span className='w-20 text-sm text-muted-foreground'>เกิน SD</span>
+              <span className='w-20 text-sm text-muted-foreground'>
+                เกิน SD
+              </span>
               {([1, -1] as const).map((side) => (
                 <Chip
                   key={side}
@@ -2132,13 +2143,14 @@ function ProjectionLegend({
         {projection.current.high === null ? 'ถัดไป' : 'นี้'}ทำ High ใหม่ (เกิน{' '}
         {up.level.toFixed(digits)}){' '}
         <b className='text-foreground'>{pct(odds.breakHigh)}</b>
-        {up.hit && ' ✓ ถึงแล้ว'} · ทำ Low ใหม่ (ต่ำกว่า {down.level.toFixed(digits)}){' '}
+        {up.hit && ' ✓ ถึงแล้ว'} · ทำ Low ใหม่ (ต่ำกว่า{' '}
+        {down.level.toFixed(digits)}){' '}
         <b className='text-foreground'>{pct(odds.breakLow)}</b>
         {down.hit && ' ✓ ถึงแล้ว'}
       </span>
       <span>
-        จาก {odds.n.toLocaleString('en-US')} ครั้งในข้อมูลที่โหลด · เส้นจางกว่า =
-        โอกาสน้อยกว่า · เป็นสถิติ ไม่ใช่คำทำนาย
+        จาก {odds.n.toLocaleString('en-US')} ครั้งในข้อมูลที่โหลด · เส้นจางกว่า
+        = โอกาสน้อยกว่า · เป็นสถิติ ไม่ใช่คำทำนาย
       </span>
     </div>
   )

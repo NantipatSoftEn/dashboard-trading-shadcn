@@ -47,6 +47,7 @@ import {
 import { CandleTable, PAGE_SIZE } from './components/candle-table'
 import { DAY_LABEL_MAX_BARS } from './components/day-label-primitive'
 import { DrawingSelection, DrawingToolbar } from './components/drawing-toolbar'
+import { PhaseForecastCard } from './components/phase-forecast-card'
 import { PriceSourceDialog } from './components/price-source-dialog'
 import { ROUND_COLOR } from './components/round-primitive'
 import { RUN_HELD_COLOR, RUN_REVERSED_COLOR } from './components/run-stats-card'
@@ -1061,6 +1062,19 @@ export function GoldChart() {
             </AlertDescription>
           </Alert>
         )}
+
+        <PhaseForecastCard
+          symbol={symbol}
+          version={{
+            syncedAt: source.data?.synced_at ?? null,
+            resetAt: source.data?.candles_reset_at ?? null,
+          }}
+          tf={tf}
+          point={point}
+          params={phaseSettings.params}
+          selected={selected}
+          onPickTf={setTf}
+        />
 
         <Card
           ref={chartCardRef}

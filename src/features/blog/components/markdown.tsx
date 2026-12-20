@@ -80,6 +80,14 @@ const components: Components = {
   td: ({ className, ...p }) => (
     <td className={cn('px-3 py-2 tabular-nums', className)} {...p} />
   ),
+  img: ({ className, alt, ...p }) => (
+    <img
+      className={cn('mt-4 w-full rounded-md border', className)}
+      alt={alt ?? ''}
+      loading='lazy'
+      {...p}
+    />
+  ),
 }
 
 export function Markdown({ children }: { children: string }) {

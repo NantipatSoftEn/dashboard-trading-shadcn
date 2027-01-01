@@ -26,6 +26,7 @@ import {
   Calculator,
   BarChart3,
   NotebookPen,
+  Footprints,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -78,6 +79,11 @@ export const sidebarData: SidebarData = {
           title: 'ปฏิทินข่าว',
           url: '/economic-calendar',
           icon: Newspaper,
+        },
+        {
+          title: 'เดิน/วิ่ง',
+          url: '/exercise',
+          icon: Footprints,
         },
         {
           title: 'Dashboard',

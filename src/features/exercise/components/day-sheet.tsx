@@ -13,6 +13,12 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { formatDayKey } from '@/features/calendar/lib/format'
 import { useDeleteSession, usePhotoUrls } from '../data/queries'
 import {
+  formatKcal,
+  isSpeedPossible,
+  sessionKcal,
+  sumKcal,
+} from '../lib/calories'
+import {
   type ExerciseSession,
   formatDuration,
   formatKm,
@@ -23,6 +29,8 @@ import {
 type DaySheetProps = {
   day: string | null
   sessions: ExerciseSession[]
+  /** Null until the person fills in a weight: no calories then */
+  weightKg: number | null
   onClose: () => void
   onAdd: (day: string) => void
   onEdit: (session: ExerciseSession) => void
@@ -32,6 +40,7 @@ type DaySheetProps = {
 export function DaySheet({
   day,
   sessions,
+  weightKg,
   onClose,
   onAdd,
   onEdit,
@@ -52,12 +61,13 @@ export function DaySheet({
               <SheetTitle>{formatDayKey(day)}</SheetTitle>
               <SheetDescription>
                 {total.count
-                  ? `รวม ${formatKm(total.km)} กม. · ${formatDuration(total.seconds)} · ${total.count} รอบ`
+                  ? `รวม ${formatKm(total.km)} กม. · ${formatDuration(total.seconds)}${weightKg === null ? '' : ` · ${formatKcal(sumKcal(sessions, weightKg))} kcal`} · ${total.count} รอบ`
                   : 'ยังไม่มีบันทึกในวันนี้'}
               </SheetDescription>
             </SheetHeader>
             <div className='flex-1 space-y-4 overflow-y-auto px-4 pb-4'>
               {sessions.map((s) => {
+                const kcal = weightKg && sessionKcal(s, weightKg)
                 const url = s.photoPath ? urls.data?.[s.photoPath] : undefined
                 return (
                   <div key={s.id} className='overflow-hidden rounded-lg border'>
@@ -85,7 +95,13 @@ export function DaySheet({
                         <p className='font-semibold'>{formatKm(s.km)} กม.</p>
                         <p className='text-xs text-muted-foreground'>
                           {formatDuration(s.seconds)}
+                          {kcal ? ` · ${formatKcal(kcal)} kcal` : ''}
                         </p>
+                        {!isSpeedPossible(s) && (
+                          <p className='text-xs text-amber-700 dark:text-amber-400'>
+                            เร็วเกินจริง ช่วยเช็กระยะทางและเวลา
+                          </p>
+                        )}
                       </div>
                       <Button
                         variant='ghost'

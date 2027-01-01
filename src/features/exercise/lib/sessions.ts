@@ -13,11 +13,11 @@ export type ExerciseSession = {
   km: number
   seconds: number
   photoPath: string | null
+  /** When it was recorded (ISO time); decides which goal it counts toward */
+  createdAt: string
 }
 
 export type Totals = { km: number; seconds: number; count: number }
-
-export const DEFAULT_WEEKLY_GOAL_KM = 20
 
 export function sumSessions(sessions: ExerciseSession[]): Totals {
   const total = { km: 0, seconds: 0, count: 0 }

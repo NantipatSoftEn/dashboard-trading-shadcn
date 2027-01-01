@@ -17,6 +17,7 @@ import {
   todayKey,
 } from '@/features/calendar/lib/daily'
 import { formatMonth } from '@/features/calendar/lib/format'
+import { CalorieGoal } from './components/calorie-goal'
 import { DaySheet } from './components/day-sheet'
 import { ExerciseCalendar } from './components/exercise-calendar'
 import { ExerciseSummary } from './components/exercise-summary'
@@ -24,11 +25,10 @@ import { SessionDialog } from './components/session-dialog'
 import {
   describeExerciseError,
   useExerciseSessions,
-  useWeeklyGoal,
+  useExerciseGoals,
 } from './data/queries'
 import { type Draft, draftFromSession, emptyDraft } from './lib/draft'
 import {
-  DEFAULT_WEEKLY_GOAL_KM,
   formatDuration,
   formatKm,
   groupByDay,
@@ -41,7 +41,8 @@ export function Exercise() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const query = useExerciseSessions()
-  const goalKm = useWeeklyGoal().data ?? DEFAULT_WEEKLY_GOAL_KM
+  const goals = useExerciseGoals()
+  const weightKg = goals.data?.weightKg ?? null
   const [day, setDay] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
 
@@ -95,10 +96,23 @@ export function Exercise() {
           </>
         ) : (
           <>
+            {goals.isError ? (
+              <p className='text-sm text-destructive'>
+                {describeExerciseError(goals.error)}
+              </p>
+            ) : goals.isLoading ? (
+              <Skeleton className='h-36 w-full' />
+            ) : (
+              <CalorieGoal
+                sessions={sessions}
+                goals={goals.data ?? null}
+                onSelectDay={setDay}
+              />
+            )}
             <ExerciseSummary
               sessions={sessions}
               today={today}
-              goalKm={goalKm}
+              weightKg={weightKg}
             />
 
             <div className='flex flex-col gap-3'>
@@ -139,7 +153,6 @@ export function Exercise() {
                 month={month}
                 days={days}
                 today={today}
-                goalKm={goalKm}
                 onSelectDay={setDay}
               />
             </div>
@@ -150,6 +163,7 @@ export function Exercise() {
       <DaySheet
         day={day}
         sessions={day ? (days.get(day) ?? []) : []}
+        weightKg={weightKg}
         onClose={() => setDay(null)}
         onAdd={(d) => setDraft(emptyDraft(d))}
         onEdit={(s) => setDraft(draftFromSession(s))}

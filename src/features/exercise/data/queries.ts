@@ -1,24 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { getSession, supabase, tradingDb } from '@/lib/supabase'
+import { type Goal } from '../lib/calories'
 import { type SessionInput } from '../lib/draft'
-import {
-  DEFAULT_WEEKLY_GOAL_KM,
-  type ExerciseKind,
-  type ExerciseSession,
-} from '../lib/sessions'
+import { type ExerciseKind, type ExerciseSession } from '../lib/sessions'
 
 const BUCKET = 'exercise-photos'
 const PAGE_SIZE = 1000
 const SIGNED_URL_SECONDS = 3600
 
 const SESSIONS_KEY = ['exercise', 'sessions']
-const GOAL_KEY = ['exercise', 'goal']
+const GOALS_KEY = ['exercise', 'goals']
 
 export function describeExerciseError(error: unknown): string {
   const err = error as { code?: string; message?: string }
-  if (err?.code === 'PGRST205' || err?.code === '42P01') {
-    return 'ยังไม่ได้สร้างตารางของหน้านี้ใน Supabase (migration 20270102100000_trading_exercise.sql)'
+  if (['PGRST205', '42P01', '42703', 'PGRST204'].includes(err?.code ?? '')) {
+    return 'ตารางของหน้านี้ใน Supabase ยังไม่ครบ (migration 20270102100000_trading_exercise.sql และ 20270102210000_exercise_calorie_goal.sql)'
   }
   if (err?.code === '42501' || /row-level security/i.test(err?.message ?? '')) {
     return 'บัญชีนี้ไม่มีสิทธิ์บันทึกข้อมูลออกกำลังกาย'
@@ -31,7 +28,9 @@ async function fetchSessions(): Promise<ExerciseSession[]> {
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await tradingDb
       .from('exercise_sessions')
-      .select('id, day, kind, distance_km, duration_sec, photo_path')
+      .select(
+        'id, day, kind, distance_km, duration_sec, photo_path, created_at'
+      )
       .order('day')
       .order('created_at')
       .order('id')
@@ -45,6 +44,7 @@ async function fetchSessions(): Promise<ExerciseSession[]> {
         km: Number(r.distance_km),
         seconds: Number(r.duration_sec),
         photoPath: (r.photo_path as string | null) ?? null,
+        createdAt: r.created_at as string,
       }))
     )
     if (data.length < PAGE_SIZE) break
@@ -56,16 +56,36 @@ export function useExerciseSessions() {
   return useQuery({ queryKey: SESSIONS_KEY, queryFn: fetchSessions })
 }
 
-export function useWeeklyGoal() {
+export type ExerciseGoals = {
+  weightKg: number
+  current: Goal
+  /** Finished goals, newest first */
+  finished: Goal[]
+}
+
+/** Goals and body weight, or null until the first goal is set. */
+export function useExerciseGoals() {
   return useQuery({
-    queryKey: GOAL_KEY,
-    queryFn: async () => {
-      const { data, error } = await tradingDb
-        .from('exercise_settings')
-        .select('weekly_goal_km')
-        .maybeSingle()
-      if (error) throw error
-      return data ? Number(data.weekly_goal_km) : DEFAULT_WEEKLY_GOAL_KM
+    queryKey: GOALS_KEY,
+    queryFn: async (): Promise<ExerciseGoals | null> => {
+      const [settings, goals] = await Promise.all([
+        tradingDb.from('exercise_settings').select('weight_kg').maybeSingle(),
+        tradingDb
+          .from('exercise_goals')
+          .select('id, goal_kcal, started_at, final_kcal, reached_day')
+          .order('started_at', { ascending: false }),
+      ])
+      if (settings.error) throw settings.error
+      if (goals.error) throw goals.error
+      const [current, ...finished] = goals.data.map((r) => ({
+        id: r.id as string,
+        goalKcal: Number(r.goal_kcal),
+        startedAt: r.started_at as string,
+        finalKcal: r.final_kcal === null ? null : Number(r.final_kcal),
+        reachedDay: r.reached_day as string | null,
+      }))
+      if (!current || settings.data?.weight_kg == null) return null
+      return { weightKg: Number(settings.data.weight_kg), current, finished }
     },
   })
 }
@@ -76,18 +96,49 @@ async function userId(): Promise<string> {
   return session.user.id
 }
 
+export type SaveGoalArgs = {
+  goalKcal: number
+  weightKg: number
+  /** Edit this goal in place */
+  editId?: string
+  /** Close this reached goal and start a new one from zero */
+  finish?: { id: string; kcal: number; reachedDay: string | null }
+}
+
 export function useSaveGoal() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (km: number) => {
-      const { error } = await tradingDb.from('exercise_settings').upsert({
+    mutationFn: async (args: SaveGoalArgs) => {
+      // Close the old goal before the new weight is saved. It only stops being
+      // the current goal once the new row exists, so a retry is safe.
+      if (args.finish) {
+        const { error } = await tradingDb
+          .from('exercise_goals')
+          .update({
+            final_kcal: Math.round(args.finish.kcal),
+            reached_day: args.finish.reachedDay,
+          })
+          .eq('id', args.finish.id)
+        if (error) throw error
+      }
+      const settings = await tradingDb.from('exercise_settings').upsert({
         user_id: await userId(),
-        weekly_goal_km: km,
+        weight_kg: args.weightKg,
         updated_at: new Date().toISOString(),
       })
+      if (settings.error) throw settings.error
+
+      const table = tradingDb.from('exercise_goals')
+      const { error } = args.editId
+        ? await table.update({ goal_kcal: args.goalKcal }).eq('id', args.editId)
+        : await table.insert(
+            args.finish
+              ? { goal_kcal: args.goalKcal }
+              : { goal_kcal: args.goalKcal, started_at: '-infinity' }
+          )
       if (error) throw error
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: GOAL_KEY }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: GOALS_KEY }),
     onError: (e) => toast.error(describeExerciseError(e)),
   })
 }

@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import {
+  type Goal,
+  goalProgress,
+  reachedDay,
+  sessionKcal,
+  sessionsOfGoal,
+  sumKcal,
+} from './calories'
 import { emptyDraft, parseDraft } from './draft'
 import { readCaptureDay } from './exif'
 import {
@@ -76,6 +84,7 @@ describe('totals and weeks', () => {
     km,
     seconds,
     photoPath: null,
+    createdAt: '2027-01-02T03:00:00+00:00',
   })
 
   it('sums without floating point dust', () => {
@@ -95,5 +104,53 @@ describe('totals and weeks', () => {
     expect(formatDuration(3900)).toBe('1 ชม. 5 นาที')
     expect(formatDuration(1935)).toBe('32 นาที 15 วิ')
     expect(formatHm(3599)).toBe('1:00')
+  })
+})
+
+describe('calories', () => {
+  const walk = { kind: 'walk', km: 4.8, seconds: 3600 } as const
+  const run = { kind: 'run', km: 9, seconds: 3600 } as const
+  const typo = { kind: 'walk', km: 83, seconds: 331 } as const
+
+  it('follows the ACSM walking and running equations', () => {
+    // 80 m/min: 11.5 ml/kg/min; 150 m/min: 33.5 ml/kg/min
+    expect(sessionKcal(walk, 70)).toBeCloseTo(241.5)
+    expect(sessionKcal(run, 70)).toBeCloseTo(703.5)
+  })
+  it('leaves out rounds with an impossible speed', () => {
+    expect(sessionKcal(typo, 70)).toBeNull()
+    expect(sumKcal([walk, typo, run], 70)).toBeCloseTo(945)
+  })
+  it('only says 100% once the goal is reached, and goes past it', () => {
+    expect(goalProgress(999.4, 1000)).toEqual({ percent: 99, left: 1 })
+    expect(goalProgress(1000, 1000)).toEqual({ percent: 100, left: 0 })
+    expect(goalProgress(1500, 1000)).toEqual({ percent: 150, left: 0 })
+  })
+  it('counts only rounds recorded since the goal started', () => {
+    const at = (id: string, day: string, createdAt: string) => ({
+      ...walk,
+      id,
+      day,
+      createdAt,
+      photoPath: null,
+    })
+    const list = [
+      at('a', '2027-01-01', '2027-01-02T03:00:00+00:00'),
+      at('b', '2027-01-02', '2027-01-02T03:00:00.123456+00:00'),
+      at('c', '2027-01-03', '2027-01-03T03:00:00+00:00'),
+    ]
+    const goal = (startedAt: string): Goal => ({
+      id: 'g',
+      goalKcal: 400,
+      startedAt,
+      finalKcal: null,
+      reachedDay: null,
+    })
+    expect(sessionsOfGoal(list, goal('-infinity'))).toHaveLength(3)
+    expect(
+      sessionsOfGoal(list, goal('2027-01-02T12:00:00+00:00')).map((s) => s.id)
+    ).toEqual(['c'])
+    expect(reachedDay(list, 70, 400)).toBe('2027-01-02')
+    expect(reachedDay(list, 70, 4000)).toBeNull()
   })
 })

@@ -21,7 +21,10 @@ export type Draft = {
   error?: string
 }
 
-export type SessionInput = Omit<ExerciseSession, 'id' | 'photoPath'>
+export type SessionInput = Omit<
+  ExerciseSession,
+  'id' | 'photoPath' | 'createdAt'
+>
 
 export function emptyDraft(day: string, kind: ExerciseKind = 'walk'): Draft {
   return {

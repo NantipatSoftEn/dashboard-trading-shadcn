@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   type CalendarCell,
@@ -21,19 +20,17 @@ type ExerciseCalendarProps = {
   month: Month
   days: Map<string, ExerciseSession[]>
   today: string
-  goalKm: number
   onSelectDay: (day: string) => void
 }
 
 /**
  * Month grid, Monday first. Week totals cover the whole week, also the days
- * that fall in the month before or after, so they match the weekly goal.
+ * that fall in the month before or after.
  */
 export function ExerciseCalendar({
   month,
   days,
   today,
-  goalKm,
   onSelectDay,
 }: ExerciseCalendarProps) {
   return (
@@ -57,7 +54,6 @@ export function ExerciseCalendar({
 
       {monthWeeks(month).map((week) => {
         const total = sumSessions(week.flatMap((c) => days.get(c.key) ?? []))
-        const reached = total.count > 0 && total.km >= goalKm
         return (
           <div key={week[0].key} className={cn(GRID, 'last:border-b-0')}>
             {week.map((cell) => (
@@ -71,15 +67,7 @@ export function ExerciseCalendar({
             ))}
             <div className='flex min-h-16 min-w-0 flex-col items-end justify-center gap-0.5 border-s bg-muted/30 p-1 sm:min-h-24 sm:p-2'>
               {total.count ? (
-                <>
-                  {reached && (
-                    <Check
-                      className='size-4 text-emerald-600 dark:text-emerald-400'
-                      aria-label='ถึงเป้า'
-                    />
-                  )}
-                  <Amount total={total} bold />
-                </>
+                <Amount total={total} bold />
               ) : (
                 <span className='text-xs text-muted-foreground'>—</span>
               )}
